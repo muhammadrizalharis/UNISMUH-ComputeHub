@@ -1,7 +1,7 @@
 // Riwayat versi platform. Satu versi = satu gelombang pengembangan nyata di repo
 // (bukan penomoran otomatis per commit), supaya isinya bisa dibaca orang awam.
 
-export const APP_VERSION = '2.0.2'
+export const APP_VERSION = '2.0.3'
 
 export type Release = {
   version: string
@@ -13,6 +13,19 @@ export type Release = {
 
 /** Terbaru di urutan pertama. */
 export const RELEASES: Release[] = [
+  {
+    version: '2.0.3',
+    date: '1 Desember 2026',
+    title: 'Laporan RAM lebih akurat dan perbaikan kecil Devbox',
+    summary:
+      'Pemakaian RAM per pengguna di Laporan kini sama dengan htop, dan beberapa teks serta batas waktu Devbox dibuat lebih tepat.',
+    highlights: [
+      'Laporan: RAM yang sengaja dikunci di memori (misalnya model AI yang ditahan agar cepat dipakai) kini dihitung atas nama pemiliknya, sama seperti kolom RES di htop.',
+      'Kode GitHub di halaman Devbox kini berlaku 15 menit, sesuai batas dari GitHub (sebelumnya terpotong 5 menit).',
+      'Konfirmasi "Setel ulang" Devbox kini menjelaskan dengan benar: berkas, paket pip, extension VS Code, dan login GitHub tetap aman.',
+      'Admin: kolom Pengumuman Platform menampilkan jumlah karakter (maks. 2.000) dan pesan berhasil/gagal tepat di samping tombol simpan.',
+    ],
+  },
   {
     version: '2.0.2',
     date: '27 November 2026',

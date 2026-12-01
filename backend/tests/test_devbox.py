@@ -1069,3 +1069,41 @@ class SeedBundleTests(TestCase):
     def test_tanpa_donor_tidak_berbuat_apa_pun(self) -> None:
         self.assertEqual(devbox._seed_web_bundle(1, self.user), "")
         self.assertFalse((self.user / "cli" / "serve-web").exists())
+
+
+class StuckDevboxReaperTests(IsolatedAsyncioTestCase):
+    """Kode GitHub berlaku 15 menit: menunggu otorisasi tak boleh dipotong 5 menit, tapi
+    devbox yang macet saat menyala/galat tetap dilepas ±7 menit agar GPU cepat kembali."""
+
+    async def _reap(self, state: str, umur: float) -> AsyncMock:
+        manager = devbox.DevboxManager()
+        sekarang = 10_000.0
+        box = devbox.Devbox(user_id=24, state=state)
+        box.created_at = sekarang - umur
+        manager._boxes[24] = box
+        manager._stop_and_notify = AsyncMock()
+        with (
+            patch.object(settings, "DEVBOX_LOGIN_TIMEOUT_SECONDS", 900.0),
+            patch.object(settings, "DEVBOX_START_TIMEOUT_SECONDS", 120.0),
+            patch.object(devbox.asyncio, "sleep", AsyncMock(side_effect=[None, asyncio.CancelledError()])),
+            patch.object(devbox.time, "time", return_value=sekarang),
+            patch.object(manager, "_resource_stats", AsyncMock(return_value={})),
+            patch.object(manager, "_sample_resources", AsyncMock()),
+            patch.object(devbox, "_adopt_jobs", AsyncMock()),
+            patch.object(manager, "_sweep_stale", AsyncMock()),
+        ):
+            await manager._reap_loop()
+        return manager._stop_and_notify
+
+    async def test_menunggu_kode_github_diberi_15_menit(self) -> None:
+        (await self._reap(devbox.STATE_NEEDS_LOGIN, 600)).assert_not_awaited()
+        stop = await self._reap(devbox.STATE_NEEDS_LOGIN, 1100)
+        stop.assert_awaited_once()
+        self.assertIn("Otorisasi", stop.call_args.args[2])
+
+    async def test_macet_saat_menyala_tetap_7_menit(self) -> None:
+        (await self._reap(devbox.STATE_STARTING, 400)).assert_not_awaited()
+        for state in (devbox.STATE_STARTING, devbox.STATE_ERROR):
+            stop = await self._reap(state, 450)
+            stop.assert_awaited_once()
+            self.assertIn("tidak kunjung siap", stop.call_args.args[2])

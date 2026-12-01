@@ -11,6 +11,11 @@ import { useAuth } from '../lib/auth'
 import { cn, formatDateTime } from '../lib/format'
 import type { AssistantModelInfo, AuditFilter, OllamaKey, OllamaKeyCreated, SystemSettings, User, UserRole, VramBorrowProject, VramPocketStatus } from '../lib/types'
 
+// Sama dengan batas backend (schemas/admin.py: announcement_text max_length=2000). Dihitung
+// per karakter Unicode seperti Python, jadi emoji dihitung 1.
+const ANNOUNCEMENT_MAX = 2000
+const panjangTeks = (s: string) => [...s].length
+
 type FieldType = 'number' | 'bool'
 type FieldUnit = 'time' | 'mem'
 type FieldGroup = 'umum' | 'mahasiswa' | 'dosen' | 'admin'
@@ -363,6 +368,34 @@ export default function Admin() {
       setError(err instanceof ApiError ? err.message : 'Gagal menyimpan.'),
   })
 
+  // Pengumuman punya mutasi & pesan sendiri: pesan muncul tepat di samping tombolnya
+  // (dulu hanya di dasar halaman sehingga gagal simpan tampak seperti tidak terjadi apa-apa).
+  const [announceInfo, setAnnounceInfo] = useState<{ ok: boolean; text: string } | null>(null)
+  const announceMutation = useMutation({
+    mutationFn: (payload: Partial<SystemSettings>) => api.updateSettings(payload),
+    onSuccess: (data) => {
+      setForm(data)
+      setAnnounceInfo({
+        ok: true,
+        text: String(data.announcement_text ?? '').trim()
+          ? 'Pengumuman tersimpan dan tampil untuk semua pengguna.'
+          : 'Pengumuman dihapus.',
+      })
+      void qc.invalidateQueries({ queryKey: ['settings'] })
+      void qc.invalidateQueries({ queryKey: ['announcement'] })
+    },
+    onError: (err) =>
+      setAnnounceInfo({
+        ok: false,
+        text:
+          err instanceof ApiError && err.status === 422
+            ? `Gagal menyimpan: pengumuman maksimal ${ANNOUNCEMENT_MAX} karakter.`
+            : err instanceof ApiError
+              ? `Gagal menyimpan: ${err.message}`
+              : 'Gagal menyimpan pengumuman.',
+      }),
+  })
+
   if (user?.role !== 'admin') {
     return <div className="card-pad text-rose-600">Akses ditolak (admin saja).</div>
   }
@@ -428,8 +461,26 @@ export default function Admin() {
           className="textarea min-h-20 w-full"
           placeholder="mis. Server maintenance Jumat 22.00–23.00 WITA — job yang antri akan dilanjutkan otomatis."
           value={String(form.announcement_text ?? '')}
-          onChange={(e) => setField('announcement_text', e.target.value)}
+          onChange={(e) => {
+            setField('announcement_text', e.target.value)
+            setAnnounceInfo(null)
+          }}
         />
+        {(() => {
+          const n = panjangTeks(String(form.announcement_text ?? ''))
+          return (
+            <p
+              className={cn(
+                'text-right text-xs tabular-nums',
+                n > ANNOUNCEMENT_MAX ? 'font-semibold text-rose-600' : 'text-slate-500',
+              )}
+            >
+              {n.toLocaleString('id-ID')}/{ANNOUNCEMENT_MAX.toLocaleString('id-ID')} karakter
+              {n > ANNOUNCEMENT_MAX &&
+                ` — kelebihan ${(n - ANNOUNCEMENT_MAX).toLocaleString('id-ID')}, persingkat dulu`}
+            </p>
+          )
+        })()}
         <div className="flex flex-wrap items-center gap-2">
           <label className="label mb-0">Level:</label>
           {(['info', 'warning', 'danger'] as const).map((lv) => (
@@ -452,18 +503,35 @@ export default function Admin() {
           ))}
           <button
             type="button"
-            onClick={() =>
-              mutation.mutate({
+            onClick={() => {
+              setAnnounceInfo(null)
+              announceMutation.mutate({
                 announcement_text: String(form.announcement_text ?? ''),
                 announcement_level: String(form.announcement_level ?? 'info'),
               })
+            }}
+            disabled={
+              announceMutation.isPending ||
+              panjangTeks(String(form.announcement_text ?? '')) > ANNOUNCEMENT_MAX
             }
-            disabled={mutation.isPending}
             className="btn-primary ml-auto !px-4 !py-1.5 text-sm"
           >
-            Simpan pengumuman
+            {announceMutation.isPending ? 'Menyimpan…' : 'Simpan pengumuman'}
           </button>
         </div>
+        {announceInfo && (
+          <p
+            role="status"
+            className={cn(
+              'rounded-lg px-3 py-2 text-sm ring-1 ring-inset',
+              announceInfo.ok
+                ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
+                : 'bg-rose-50 text-rose-700 ring-rose-600/20',
+            )}
+          >
+            {announceInfo.text}
+          </p>
+        )}
       </section>
 
       {/* Mode pemeliharaan: tahan pekerjaan BARU tanpa mengganggu yang berjalan */}

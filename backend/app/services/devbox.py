@@ -1813,7 +1813,8 @@ class DevboxManager:
     async def shutdown_user(
         self, user_id: int, remove: bool = False, alasan: str = "dihentikan"
     ) -> bool:
-        """Matikan devbox user. remove=True juga menghapus container (login ikut hilang).
+        """Matikan devbox user. remove=True juga menghapus container (dibuat ulang dari image
+        terbaru saat dinyalakan; /persist & HOME devbox, termasuk login GitHub, tetap).
 
         `alasan` masuk jejak audit: pembeda dihentikan pemilik / admin / sistem (reaper).
         """
@@ -1831,7 +1832,7 @@ class DevboxManager:
                 _audit(int(user_id), f"CONTAINER DIHENTIKAN tanpa sesi aktif tercatat ({alasan})")
             if remove:
                 await _run(_docker_argv("rm", "-f", name))
-                _audit(int(user_id), "CONTAINER DIHAPUS permanen (sesi login GitHub ikut hilang)")
+                _audit(int(user_id), "CONTAINER DIHAPUS (dibuat ulang saat dinyalakan; berkas & login GitHub tetap)")
             return existed
 
     # ---------- container ----------
@@ -2724,13 +2725,17 @@ class DevboxManager:
 
                 # Devbox yang mandek sebelum siap (otorisasi tak pernah selesai / gagal)
                 # tetap memegang container & slot -> bebaskan supaya antrian jalan.
-                batas_siap = float(settings.DEVBOX_LOGIN_TIMEOUT_SECONDS) + 120.0
+                # Menunggu kode GitHub diberi waktu selama kodenya berlaku; mandek saat
+                # menyala/galat tetap dibatasi ±7 menit agar GPU cepat kembali.
+                batas_login = float(settings.DEVBOX_LOGIN_TIMEOUT_SECONDS) + 120.0
+                batas_mulai = float(settings.DEVBOX_START_TIMEOUT_SECONDS) + 300.0
                 for box in [
                     b
                     for b in self._boxes.values()
                     if b.state in (STATE_STARTING, STATE_NEEDS_LOGIN, STATE_ERROR)
                 ]:
-                    if (now - box.created_at) > batas_siap:
+                    login = box.state == STATE_NEEDS_LOGIN
+                    if (now - box.created_at) > (batas_login if login else batas_mulai):
                         logger.info(
                             "Devbox #%d tak kunjung siap (%s) -> dibebaskan.",
                             box.user_id,
@@ -2740,7 +2745,10 @@ class DevboxManager:
                             box,
                             "Devbox dibatalkan",
                             "Otorisasi tidak selesai tepat waktu sehingga devbox dilepas "
-                            "agar bisa dipakai pengguna lain. Silakan mulai lagi.",
+                            "agar bisa dipakai pengguna lain. Silakan mulai lagi."
+                            if login else
+                            "Devbox tidak kunjung siap sehingga dilepas agar bisa dipakai "
+                            "pengguna lain. Silakan nyalakan lagi.",
                         )
 
                 # Kuota GPU dihitung untuk SEMUA devbox yang memegang GPU (termasuk yang

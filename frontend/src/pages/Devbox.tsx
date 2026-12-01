@@ -719,8 +719,9 @@ export default function Devbox() {
               onClick={() => {
                 if (
                   window.confirm(
-                    'Setel ulang lingkungan devbox? Paket yang Anda pasang akan hilang ' +
-                      'dan sambungan GitHub (bila pernah dibuat) perlu diulang. Berkas di Penyimpanan TIDAK terhapus.',
+                    'Setel ulang devbox? Devbox dimatikan dan sistemnya dibuat ulang dari image ' +
+                      'terbaru (berguna bila devbox bermasalah). Berkas di luar ruang kerja, mis. /tmp, ' +
+                      'akan hilang. Berkas di Penyimpanan, paket pip, extension VS Code, dan login GitHub tetap aman.',
                   )
                 )
                   resetMut.mutate()

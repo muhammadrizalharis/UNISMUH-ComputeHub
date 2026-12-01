@@ -458,7 +458,9 @@ class Settings(BaseSettings):
     DEVBOX_QUEUE_TTL_SECONDS: int = 180            # tiket antrian dibuang bila berhenti dipantau
     DEVBOX_GRANT_TTL_SECONDS: int = 120            # jatah giliran sebelum kedaluwarsa
     DEVBOX_START_TIMEOUT_SECONDS: float = 120.0    # tunggu container siap
-    DEVBOX_LOGIN_TIMEOUT_SECONDS: float = 300.0    # tunggu user menyelesaikan device login
+    # Kode perangkat GitHub berlaku 15 menit (expires_in 900 dtk); dulu dipotong 5 menit
+    # sehingga pengguna yang agak lama di github.com harus meminta kode baru.
+    DEVBOX_LOGIN_TIMEOUT_SECONDS: float = 900.0    # tunggu user menyelesaikan device login
     # Jalur kampus ke relay tunnel Microsoft PUTUS-NYAMBUNG (terukur: sebagian permintaan
     # timeout, sebagian 200). Sekali gagal != rusak -> ulangi sebelum menyerah.
     DEVBOX_TUNNEL_ATTEMPTS: int = 3
