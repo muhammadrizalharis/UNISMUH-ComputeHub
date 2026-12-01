@@ -618,6 +618,23 @@ _CPU_DELTA_MAX_SECONDS = 120.0  # jeda antar-scan terlalu lama -> mulai baseline
 _PAGE_SIZE = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
 
 
+_PROC = "/proc"
+
+
+def _locked_file_bytes(pid: int) -> int:
+    """Halaman berkas yang DIKUNCI (mlock) proses: VmLck dikurangi bagian anonimnya."""
+    nilai: dict[bytes, int] = {}
+    try:
+        with open(f"{_PROC}/{pid}/status", "rb") as fh:
+            for baris in fh:
+                if baris.startswith((b"VmLck:", b"RssAnon:")):
+                    kunci, isi = baris.split(b":", 1)
+                    nilai[kunci] = int(isi.split()[0]) * 1024
+    except Exception:  # noqa: BLE001
+        return 0
+    return max(0, nilai.get(b"VmLck", 0) - nilai.get(b"RssAnon", 0))
+
+
 def _mem_split_mb(pid: int, rss_mb: float) -> tuple[float, float]:
     """(RAM privat, RSS) dalam MB untuk satu proses.
 
@@ -625,14 +642,18 @@ def _mem_split_mb(pid: int, rss_mb: float) -> tuple[float, float]:
     SETIAP proses, jadi menjumlahkannya per user melebih-lebihkan berkali lipat: dua
     instance ComfyUI pernah tampak memakai 95 GB padahal sistem hanya memakai 37 GB.
     RAM privat = RSS dikurangi halaman bersama -> inilah yang benar-benar menekan
-    memori. /proc/<pid>/statm terbaca semua orang, jadi tak perlu hak istimewa.
+    memori. Pengecualian: halaman berkas yang DIKUNCI (mlock, mis. `vmtouch -l` yang
+    menahan model di RAM) tak bisa dibebaskan sistem, jadi dihitung atas nama proses
+    pengunci — sama dengan kolom RES di htop/top. /proc/<pid>/statm & status terbaca
+    semua orang, jadi tak perlu hak istimewa.
     """
     try:
-        with open(f"/proc/{pid}/statm", "rb") as fh:
+        with open(f"{_PROC}/{pid}/statm", "rb") as fh:
             bagian = fh.read().split()
         resident = int(bagian[1]) * _PAGE_SIZE
         bersama = int(bagian[2]) * _PAGE_SIZE
-        return max(0.0, (resident - bersama) / _MB), resident / _MB
+        terkunci = min(bersama, _locked_file_bytes(pid)) if bersama else 0
+        return max(0.0, (resident - bersama + terkunci) / _MB), resident / _MB
     except Exception:  # noqa: BLE001  (proses hilang / bukan Linux) -> pakai RSS apa adanya
         return rss_mb, rss_mb
 
