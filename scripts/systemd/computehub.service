@@ -17,6 +17,8 @@ ExecStartPre=%h/DATA_ICAL/SERVER-KAMPUS/scripts/ensure_nfs_mounts.sh
 # dikirim app ke daemon (container job/kernel) tetap sah; update kode cukup
 # systemctl --user restart (tanpa rebuild image).
 # --pid host   : halaman Laporan memindai proses OS seluruh server
+# /sys/fs/cgroup (ro): RAM per user dari catatan kernel per cgroup, agar memori yang
+#                dibagi proses pekerja hasil fork tidak dihitung berkali-kali
 # --network host: bind 0.0.0.0:8088 (proxy dosen) + 127.0.0.1:5445 (Postgres) + port ZMQ kernel
 # --group-add 999: akses /var/run/docker.sock (gid grup docker) TANPA sudo di dalam
 # --user 1015  : file _jobs/log tetap milik user host (container kernel/job bisa menulis)
@@ -34,6 +36,7 @@ ExecStart=/usr/bin/sudo -n /usr/bin/docker run --rm --name ComputeHub-app \
   -v /var/run/utmp:/var/run/utmp:ro \
   -v /etc/passwd:/etc/passwd:ro \
   -v /etc/group:/etc/group:ro \
+  -v /sys/fs/cgroup:/host/sys/fs/cgroup:ro \
   -e DOCKER_CMD=/usr/bin/docker \
   -e JUPYTER_RUNTIME_DIR=%h/.computehub/jupyter-runtime \
   -w %h/DATA_ICAL/SERVER-KAMPUS/backend \

@@ -54,3 +54,81 @@ class MemSplitTests(TestCase):
 
     def test_proses_hilang_pakai_rss(self) -> None:
         self.assertEqual(report._mem_split_mb(999_999, 123.0), (123.0, 123.0))
+
+
+class ForkDedupTests(TestCase):
+    """1 Des 2026: training dengan 18 pekerja fork tampil 696 GiB (RAM server 251 GiB)
+    karena anonim copy-on-write dihitung penuh di tiap proses. cgroup menghitungnya sekali."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        self.proc, self.cg = base / "proc", base / "cg"
+        (self.proc / "1").mkdir(parents=True)
+        self.cg.mkdir()
+        (self.cg / "cgroup.controllers").write_text("memory\n")
+        for p in (
+            patch.object(report, "_PROC", str(self.proc)),
+            patch.object(report, "_CGROUP_ROOTS", (str(self.cg),)),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+        report._cgroup_path_cache.clear()
+        self.addCleanup(report._cgroup_path_cache.clear)
+
+    def _cgroup(self, path: str, anon_gib: float) -> None:
+        d = self.cg / path.strip("/")
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "memory.stat").write_text(f"anon {int(anon_gib * 2**30)}\nfile 123\nshmem 0\n")
+
+    def _row(self, anon_gib: float, cgroup: str | None, locked_gib: float = 0.0) -> dict:
+        anon, locked = int(anon_gib * 2**30), int(locked_gib * 2**30)
+        return {"_anon": anon, "_locked": locked, "_cgroup": cgroup,
+                "memory_mb": round((anon + locked) / MB, 1)}
+
+    def test_pekerja_fork_dihitung_sesuai_catatan_kernel(self) -> None:
+        self._cgroup("/user.slice/user-1015.slice/session-1.scope", 51.5)
+        rows = [self._row(18.0, "/user.slice/user-1015.slice/session-1.scope") for _ in range(38)]
+        report._dedup_forked_anon(rows)
+        self.assertAlmostEqual(sum(r["memory_mb"] for r in rows) / 1024, 51.5, delta=0.1)
+        self.assertEqual(len({r["memory_mb"] for r in rows}), 1, "dibagi proporsional")
+
+    def test_tanpa_fork_tidak_diubah(self) -> None:
+        self._cgroup("/system.slice/a.service", 10.0)
+        rows = [self._row(4.0, "/system.slice/a.service"), self._row(5.0, "/system.slice/a.service")]
+        report._dedup_forked_anon(rows)
+        self.assertEqual([r["memory_mb"] for r in rows], [4096.0, 5120.0])
+
+    def test_berkas_terkunci_tidak_ikut_dikecilkan(self) -> None:
+        self._cgroup("/system.slice/kunci.service", 1.0)
+        rows = [self._row(2.0, "/system.slice/kunci.service", locked_gib=50.0),
+                self._row(2.0, "/system.slice/kunci.service")]
+        report._dedup_forked_anon(rows)
+        self.assertAlmostEqual(rows[0]["memory_mb"] / 1024, 50.5, delta=0.01)
+        self.assertAlmostEqual(rows[1]["memory_mb"] / 1024, 0.5, delta=0.01)
+
+    def test_cgroup_tak_terbaca_atau_tanpa_root_dibiarkan(self) -> None:
+        rows = [self._row(18.0, "/tidak/ada") for _ in range(3)] + [self._row(7.0, None)]
+        sebelum = [r["memory_mb"] for r in rows]
+        report._dedup_forked_anon(rows)
+        self.assertEqual([r["memory_mb"] for r in rows], sebelum)
+        with patch.object(report, "_CGROUP_ROOTS", ("/tidak/ada/cgroup",)):
+            report._dedup_forked_anon(rows)
+        self.assertEqual([r["memory_mb"] for r in rows], sebelum)
+
+    def test_path_cgroup_dari_namespace_pribadi_dinormalkan(self) -> None:
+        d = self.proc / "42"
+        d.mkdir()
+        (d / "cgroup").write_text("0::/../../user.slice/user-1015.slice/session-9.scope\n")
+        self.assertEqual(report._cgroup_of(42, 1.0, True), "/user.slice/user-1015.slice/session-9.scope")
+        (self.proc / "43").mkdir()
+        (self.proc / "43" / "cgroup").write_text("0::/\n")
+        self.assertIsNone(report._cgroup_of(43, 1.0, True), "proses di container sendiri: tak dipetakan")
+        self.assertEqual(report._cgroup_of(43, 2.0, False), "/", "di host path apa adanya")
+
+    def test_deteksi_namespace_pribadi(self) -> None:
+        (self.proc / "1" / "cgroup").write_text("0::/../..\n")
+        self.assertTrue(report._cgroup_ns_private())
+        (self.proc / "1" / "cgroup").write_text("0::/init.scope\n")
+        self.assertFalse(report._cgroup_ns_private())
