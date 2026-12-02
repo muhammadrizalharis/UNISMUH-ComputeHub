@@ -1,7 +1,7 @@
 // Riwayat versi platform. Satu versi = satu gelombang pengembangan nyata di repo
 // (bukan penomoran otomatis per commit), supaya isinya bisa dibaca orang awam.
 
-export const APP_VERSION = '2.0.3'
+export const APP_VERSION = '2.0.4'
 
 export type Release = {
   version: string
@@ -13,6 +13,18 @@ export type Release = {
 
 /** Terbaru di urutan pertama. */
 export const RELEASES: Release[] = [
+  {
+    version: '2.0.4',
+    date: '2 Desember 2026',
+    title: 'RAM per pengguna di Laporan lebih akurat',
+    summary:
+      'Kolom RAM di Laporan > Pengguna Server kini sesuai catatan kernel, termasuk untuk training dengan banyak proses pekerja.',
+    highlights: [
+      'Training dengan banyak pekerja (mis. DataLoader PyTorch) tidak lagi tampil berlipat ganda; sebelumnya satu training bisa tampak memakai ratusan GiB, melebihi RAM server.',
+      'Shared memory, misalnya data yang dioper antar-pekerja training, kini ikut dihitung sekali atas nama pemiliknya.',
+      'Koreksi berlaku juga untuk layanan sistem dan container, bukan hanya proses yang dijalankan langsung oleh pengguna.',
+    ],
+  },
   {
     version: '2.0.3',
     date: '1 Desember 2026',

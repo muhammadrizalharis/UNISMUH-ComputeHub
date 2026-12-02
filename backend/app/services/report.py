@@ -621,22 +621,26 @@ _PAGE_SIZE = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
 _PROC = "/proc"
 
 
-def _locked_file_bytes(pid: int) -> int:
-    """Halaman berkas yang DIKUNCI (mlock) proses: VmLck dikurangi bagian anonimnya."""
+def _status_bytes(pid: int) -> dict[bytes, int]:
+    """VmLck/RssAnon/RssFile/RssShmem dari /proc/<pid>/status (byte); {} bila tak terbaca."""
     nilai: dict[bytes, int] = {}
     try:
         with open(f"{_PROC}/{pid}/status", "rb") as fh:
             for baris in fh:
-                if baris.startswith((b"VmLck:", b"RssAnon:")):
+                if baris.startswith((b"VmLck:", b"RssAnon:", b"RssFile:", b"RssShmem:")):
                     kunci, isi = baris.split(b":", 1)
                     nilai[kunci] = int(isi.split()[0]) * 1024
     except Exception:  # noqa: BLE001
-        return 0
-    return max(0, nilai.get(b"VmLck", 0) - nilai.get(b"RssAnon", 0))
+        return {}
+    return nilai
 
 
-def _mem_parts(pid: int) -> tuple[int, int, int] | None:
-    """(anonim privat, berkas terkunci, resident) dalam byte; None bila tak terbaca."""
+def _mem_parts(pid: int) -> tuple[int, int, int, int] | None:
+    """(anonim privat, berkas terkunci, resident, shmem dipetakan) dalam byte.
+
+    None bila tak terbaca. "Berkas terkunci" = halaman BERKAS yang di-mlock (VmLck minus
+    bagian anonim, dibatasi RssFile) — shmem yang terkunci dihitung lewat cgroup.
+    """
     try:
         with open(f"{_PROC}/{pid}/statm", "rb") as fh:
             bagian = fh.read().split()
@@ -644,8 +648,10 @@ def _mem_parts(pid: int) -> tuple[int, int, int] | None:
         bersama = int(bagian[2]) * _PAGE_SIZE
     except Exception:  # noqa: BLE001  (proses hilang / bukan Linux)
         return None
-    terkunci = min(bersama, _locked_file_bytes(pid)) if bersama else 0
-    return max(0, resident - bersama), terkunci, resident
+    st = _status_bytes(pid) if bersama else {}
+    berkas = st.get(b"RssFile", bersama)
+    terkunci = min(bersama, berkas, max(0, st.get(b"VmLck", 0) - st.get(b"RssAnon", 0)))
+    return max(0, resident - bersama), terkunci, resident, st.get(b"RssShmem", 0)
 
 
 def _mem_split_mb(pid: int, rss_mb: float) -> tuple[float, float]:
@@ -658,24 +664,29 @@ def _mem_split_mb(pid: int, rss_mb: float) -> tuple[float, float]:
     memori. Pengecualian: halaman berkas yang DIKUNCI (mlock, mis. `vmtouch -l` yang
     menahan model di RAM) tak bisa dibebaskan sistem, jadi dihitung atas nama proses
     pengunci — sama dengan kolom RES di htop/top. /proc/<pid>/statm & status terbaca
-    semua orang, jadi tak perlu hak istimewa. Anonim yang dibagi antar proses hasil
-    fork dikoreksi terpisah per cgroup (lihat `_dedup_forked_anon`).
+    semua orang, jadi tak perlu hak istimewa. Koreksi per cgroup (anonim hasil fork,
+    shared memory) dilakukan terpisah di `_apply_cgroup_memory`.
     """
     bagian = _mem_parts(pid)
     if bagian is None:
         return rss_mb, rss_mb
-    anon, terkunci, resident = bagian
+    anon, terkunci, resident, _shm = bagian
     return (anon + terkunci) / _MB, resident / _MB
 
 
-# Memori anonim proses hasil fork (pekerja DataLoader, gunicorn/uvicorn --workers, dll.)
-# dibagi copy-on-write dengan induknya, tetapi /proc/<pid>/statm mencatatnya PENUH di
-# setiap proses: 1 Des 2026 satu training dengan 18 pekerja tampil 696 GiB padahal
-# memakai ±82 GiB (RAM server 251 GiB). cgroup v2 menghitung tiap halaman sekali
-# (memory.stat "anon"), dan berkasnya terbaca semua user. Backend di dalam Docker melihat
-# cgroup host lewat mount baca-saja /host/sys/fs/cgroup.
+# Koreksi RAM per cgroup v2 (berkas memory.stat terbaca semua user; backend di dalam Docker
+# melihat cgroup host lewat mount baca-saja /host/sys/fs/cgroup):
+# 1. Anonim hasil fork (pekerja DataLoader, gunicorn/uvicorn --workers, dll.) dibagi
+#    copy-on-write dengan induknya, tetapi /proc/<pid>/statm mencatatnya PENUH di tiap
+#    proses: 1 Des 2026 satu training dengan 18 pekerja tampil 696 GiB padahal ±82 GiB
+#    (RAM server 251 GiB). Kernel menghitung tiap halaman sekali ("anon").
+# 2. Shared memory (shmem: segmen yang dipakai pekerja DataLoader mengoper batch, shared
+#    buffers Postgres, tmpfs) tercatat sebagai halaman "bersama" sehingga tidak masuk RAM
+#    privat, padahal tak bisa dibebaskan sistem. Dihitung SEKALI per cgroup ("shmem").
 _CGROUP_ROOTS = ("/host/sys/fs/cgroup", "/sys/fs/cgroup")
 _cgroup_path_cache: dict[int, tuple[float, str | None]] = {}
+_cgroup_ns_cache: list = []  # [(private, ns_root)] setelah dideteksi sekali
+_SHMEM_MIN = 64 * _MB  # shmem kecil (mis. /dev/shm 64 MB bawaan container) diabaikan
 
 
 def _cgroup_root() -> str | None:
@@ -685,72 +696,137 @@ def _cgroup_root() -> str | None:
     return None
 
 
-def _cgroup_ns_private() -> bool:
-    """True bila proses ini di cgroup namespace pribadi (path host tampil "/../..")."""
-    try:
-        with open(f"{_PROC}/1/cgroup", encoding="utf-8") as fh:
-            return any(baris.startswith("0::/..") for baris in fh)
-    except OSError:
-        return False
-
-
-def _cgroup_of(pid: int, created: float, ns_private: bool) -> str | None:
-    """Path cgroup v2 (relatif root host) sebuah proses; None bila tak bisa dipetakan."""
-    cached = _cgroup_path_cache.get(pid)
-    if cached is not None and cached[0] == created:
-        return cached[1]
-    path: str | None = None
+def _cgroup_line(pid: int | str) -> str | None:
     try:
         with open(f"{_PROC}/{pid}/cgroup", encoding="utf-8") as fh:
             for baris in fh:
                 if baris.startswith("0::"):
-                    path = baris[3:].strip()
-                    break
+                    return baris[3:].strip()
     except OSError:
-        path = None
-    if path is not None:
-        if path.startswith("/.."):
-            while path.startswith("/.."):
-                path = path[3:]
-            path = path or "/"
-        elif ns_private:
-            path = None  # di dalam container backend sendiri: path host tak diketahui
-    _cgroup_path_cache[pid] = (created, path)
-    return path
-
-
-def _cgroup_anon_bytes(root: str, path: str) -> int | None:
-    try:
-        with open(f"{root}{path.rstrip('/')}/memory.stat", "rb") as fh:
-            for baris in fh:
-                if baris.startswith(b"anon "):
-                    return int(baris.split()[1])
-    except (OSError, ValueError):
         return None
     return None
 
 
-def _dedup_forked_anon(rows: list[dict]) -> None:
-    """Skalakan RAM anonim tiap proses agar jumlah per cgroup tak melebihi catatan kernel.
+def _cgroup_context(root: str | None) -> tuple[bool, str | None]:
+    """(namespace pribadi?, path host root namespace). Di host: (False, None).
 
-    Butuh di tiap baris: "_anon" (byte), "_locked" (byte), "_cgroup" (path atau None).
-    Hanya mengecilkan (faktor <= 1); bagian berkas terkunci tidak disentuh.
+    Di container dengan cgroupns pribadi, path proses lain tampil relatif ("/../x") dan
+    proses container sendiri "/". Root namespace dicari sekali: kedalamannya = jumlah
+    "/.." pada PID 1 host (selalu di /init.scope), lalu folder di kedalaman itu yang
+    cgroup.procs-nya memuat PID proses ini (--pid host -> PID sama dengan host).
+    """
+    if _cgroup_ns_cache:
+        return _cgroup_ns_cache[0]
+    init = _cgroup_line(1) or ""
+    if not init.startswith("/.."):
+        hasil: tuple[bool, str | None] = (False, None)
+    else:
+        naik = 0
+        while init.startswith("/.."):
+            init, naik = init[3:], naik + 1
+        hasil = (True, _find_own_cgroup(root, naik) if root else None)
+    _cgroup_ns_cache.append(hasil)
+    return hasil
+
+
+def _find_own_cgroup(root: str, kedalaman: int) -> str | None:
+    saya = str(os.getpid())
+    lapis = [""]
+    for _ in range(kedalaman):
+        berikut = []
+        for rel in lapis:
+            try:
+                berikut += [f"{rel}/{d.name}" for d in os.scandir(f"{root}{rel}") if d.is_dir()]
+            except OSError:
+                continue
+        lapis = berikut
+    for rel in lapis:
+        try:
+            with open(f"{root}{rel}/cgroup.procs", encoding="utf-8") as fh:
+                if saya in fh.read().split():
+                    return rel
+        except OSError:
+            continue
+    return None
+
+
+def _resolve_cgroup(path: str, ctx: tuple[bool, str | None]) -> str | None:
+    """Path cgroup terbaca -> path host absolut; None bila tak bisa dipetakan."""
+    private, ns_root = ctx
+    if not private:
+        return None if path.startswith("/..") else path
+    if ns_root is None:
+        return None
+    naik = 0
+    while path.startswith("/.."):
+        path, naik = path[3:], naik + 1
+    induk = [x for x in ns_root.split("/") if x]
+    if naik > len(induk):
+        return None
+    return "/" + "/".join(induk[: len(induk) - naik] + [x for x in path.split("/") if x])
+
+
+def _cgroup_of(pid: int, created: float, ctx: tuple[bool, str | None]) -> str | None:
+    """Path cgroup v2 (absolut, root host) sebuah proses; None bila tak bisa dipetakan."""
+    cached = _cgroup_path_cache.get(pid)
+    if cached is not None and cached[0] == created:
+        return cached[1]
+    baris = _cgroup_line(pid)
+    path = _resolve_cgroup(baris, ctx) if baris is not None else None
+    _cgroup_path_cache[pid] = (created, path)
+    return path
+
+
+def _cgroup_mem_bytes(root: str, path: str) -> dict[bytes, int] | None:
+    """{"anon", "shmem"} dari memory.stat sebuah cgroup; None bila tak terbaca."""
+    nilai: dict[bytes, int] = {}
+    try:
+        with open(f"{root}{path.rstrip('/')}/memory.stat", "rb") as fh:
+            for baris in fh:
+                if baris.startswith((b"anon ", b"shmem ")):
+                    kunci, isi = baris.split(None, 1)
+                    nilai[kunci] = int(isi)
+    except (OSError, ValueError):
+        return None
+    return nilai if b"anon" in nilai else None
+
+
+def _apply_cgroup_memory(rows: list[dict]) -> None:
+    """Koreksi RAM per proses dengan catatan kernel per cgroup (lihat komentar di atas).
+
+    Butuh di tiap baris: "_anon", "_locked", "_shm" (byte) dan "_cgroup" (path/None).
+    Anonim hanya DIKECILKAN (faktor <= 1) agar jumlahnya tak melebihi "anon" cgroup;
+    "shmem" cgroup DITAMBAHKAN sekali, dibagi menurut shmem yang dipetakan tiap proses
+    (atau menurut anonim bila tak ada yang memetakannya, mis. berkas tmpfs).
+    Root cgroup ("/") dilewati: statistiknya mencakup seluruh server.
     """
     root = _cgroup_root()
     if root is None:
         return
     per_cg: dict[str, list[dict]] = {}
     for r in rows:
-        if r.get("_cgroup") and r.get("_anon", 0) > 0:
+        if r.get("_cgroup") and r["_cgroup"] != "/":
             per_cg.setdefault(r["_cgroup"], []).append(r)
     for path, anggota in per_cg.items():
-        jumlah = sum(r["_anon"] for r in anggota)
-        kernel = _cgroup_anon_bytes(root, path)
-        if kernel is None or jumlah <= kernel * 1.05 + 64 * _MB:
+        kernel = _cgroup_mem_bytes(root, path)
+        if kernel is None:
             continue
-        faktor = kernel / jumlah
-        for r in anggota:
-            r["memory_mb"] = round((r["_anon"] * faktor + r["_locked"]) / _MB, 1)
+        jumlah = sum(r["_anon"] for r in anggota)
+        faktor = 1.0
+        if jumlah > kernel[b"anon"] * 1.05 + 64 * _MB:
+            faktor = kernel[b"anon"] / jumlah
+        shm = kernel.get(b"shmem", 0)
+        if faktor == 1.0 and shm < _SHMEM_MIN:
+            continue
+        bobot = [r["_shm"] for r in anggota]
+        if not sum(bobot):
+            bobot = [r["_anon"] for r in anggota]
+        if not sum(bobot):
+            bobot = [1] * len(anggota)
+        total_bobot = sum(bobot)
+        for r, b in zip(anggota, bobot):
+            bagian_shm = shm * b / total_bobot if shm >= _SHMEM_MIN else 0.0
+            r["memory_mb"] = round((r["_anon"] * faktor + r["_locked"] + bagian_shm) / _MB, 1)
 
 
 def _gather_os() -> dict:
@@ -798,7 +874,7 @@ def _gather_os() -> dict:
     rows: list[dict] = []
     by_pid: dict[int, dict] = {}
     cur_cpu: dict[int, float] = {}
-    ns_private = _cgroup_ns_private()
+    cg_ctx = _cgroup_context(_cgroup_root())
     for p in procs:
         try:
             with p.oneshot():
@@ -813,9 +889,9 @@ def _gather_os() -> dict:
         pid = info.get("pid")
         bagian = _mem_parts(pid)
         if bagian is None:
-            anon, terkunci, mem = 0, 0, mem_rss
+            anon, terkunci, shm, mem = 0, 0, 0, mem_rss
         else:
-            anon, terkunci, resident = bagian
+            anon, terkunci, resident, shm = bagian
             mem, mem_rss = (anon + terkunci) / _MB, resident / _MB
         cpu_sec = float(ctimes.user + ctimes.system)
         cur_cpu[pid] = cpu_sec
@@ -835,7 +911,8 @@ def _gather_os() -> dict:
             "create_time": created,
             "_anon": anon,
             "_locked": terkunci,
-            "_cgroup": _cgroup_of(pid, created, ns_private) if anon else None,
+            "_shm": shm,
+            "_cgroup": _cgroup_of(pid, created, cg_ctx) if (anon or shm) else None,
         }
         rows.append(row)
         by_pid[pid] = row
@@ -844,9 +921,9 @@ def _gather_os() -> dict:
     hidup = set(by_pid)
     for pid in [p for p in _cgroup_path_cache if p not in hidup]:
         _cgroup_path_cache.pop(pid, None)
-    _dedup_forked_anon(rows)
+    _apply_cgroup_memory(rows)
     for r in rows:
-        for kunci in ("_anon", "_locked", "_cgroup"):
+        for kunci in ("_anon", "_locked", "_shm", "_cgroup"):
             r.pop(kunci, None)
 
     # Proses GPU (siapa memakai GPU) — baca cmdline hanya utk PID GPU (sedikit).

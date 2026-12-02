@@ -1299,9 +1299,9 @@ function OsUsersTable({
           </>
         )}
         CPU = rata-rata sejak pengambilan sebelumnya (100% = 1 core penuh) · RAM = memori
-        pribadi proses (tanpa memori bersama, sehingga tidak dihitung ganda; memori yang dibagi
-        proses pekerja hasil fork dihitung sekali sesuai catatan kernel; berkas yang
-        dikunci di RAM, mis. model yang ditahan, tetap dihitung atas nama pemiliknya) · VRAM = dari
+        pribadi proses ditambah shared memory (mis. pertukaran data antar-pekerja training);
+        memori yang dipakai bersama beberapa proses dihitung sekali sesuai catatan kernel, dan
+        berkas yang dikunci di RAM (mis. model yang ditahan) dihitung atas nama pemiliknya · VRAM = dari
         driver NVIDIA (sama dengan nvidia-smi) · Proses = jumlah proses, bukan thread ·
         Aktivitas = tebakan otomatis dari proses GPU/CPU terbesar.
       </p>
