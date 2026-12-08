@@ -50,6 +50,8 @@ class UserOut(UserBase):
     created_at: dt.datetime
     avatar: str | None = None
     last_seen_at: dt.datetime | None = None
+    # Izin admin "jalan terus" Devbox (lihat PUT /devbox/{id}/hold); lewat = tidak berlaku.
+    devbox_hold_until: dt.datetime | None = None
 
 
 class UserCreateResult(UserOut):

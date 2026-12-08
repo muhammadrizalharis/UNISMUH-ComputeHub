@@ -125,7 +125,8 @@ _KNOWLEDGE = """
   devbox membutuhkan pengguna tetap tersambung.
 - Devbox juga berhenti setelah menyala 12 jam. IZIN "JALAN TERUS": untuk training
   panjang di devbox yang harus tetap berjalan saat laptop ditutup, pengguna MINTA ADMIN
-  (admin: tabel Devbox VS Code Aktif -> kolom "Jalan terus", 12/24/48/72 jam, bisa
+  (admin: Pengguna -> Aksi -> "Devbox jalan terus", bisa sebelum devbox dinyalakan; atau
+  Laporan -> Devbox VS Code Aktif -> kolom "Jalan terus"; 12/24/48/72 jam, bisa
   dicabut). Selama izin berlaku, devbox tidak dihentikan karena VS Code terputus,
   menganggur, atau batas 12 jam; kuota GPU tetap berlaku. Halaman Devbox menampilkan
   "izin admin jalan terus s/d <waktu>"; notifikasi dikirim saat izin diberi/dicabut dan

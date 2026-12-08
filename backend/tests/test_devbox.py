@@ -884,6 +884,20 @@ class DevboxHoldTests(IsolatedAsyncioTestCase):
             self.assertIsNone(grant.call_args.args[1])
             self.assertEqual(session.commit.await_count, 2)
 
+    def test_daftar_pengguna_memuat_izin(self) -> None:
+        """Halaman Pengguna menampilkan izin walau devbox pemiliknya sedang mati."""
+        import datetime as dt
+
+        from app.models.user import UserRole
+        from app.schemas.user import UserOut
+
+        until = dt.datetime(2026, 12, 9, 4, 34, tzinfo=dt.timezone.utc)
+        row = SimpleNamespace(
+            id=36, name="Mhs", email="mhs@unismuh.ac.id", username=None,
+            role=UserRole.mahasiswa, is_active=True, created_at=until, devbox_hold_until=until,
+        )
+        self.assertEqual(UserOut.model_validate(row).devbox_hold_until, until)
+
 
 @skipUnless(os.environ.get("CH_DEVBOX_DOCKER_SMOKE") == "1", "Docker smoke test is opt-in")
 class DockerDisconnectSmokeTests(IsolatedAsyncioTestCase):

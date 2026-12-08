@@ -20,7 +20,7 @@ export const RELEASES: Release[] = [
     summary:
       'Admin bisa mengizinkan Devbox seorang pengguna tetap menyala sementara, sehingga training panjang tidak terhenti saat laptop ditutup.',
     highlights: [
-      'Admin: tabel Devbox VS Code Aktif punya kolom "Jalan terus" untuk memberi izin 12, 24, 48, atau 72 jam, dan bisa dicabut kapan saja.',
+      'Admin: beri izin 12, 24, 48, atau 72 jam lewat Pengguna → Aksi → "Devbox jalan terus" (bisa sebelum devbox dinyalakan) atau kolom "Jalan terus" di Laporan → Devbox VS Code Aktif. Izin bisa dicabut kapan saja, dan daftar Pengguna menandai akun yang sedang punya izin.',
       'Selama izin berlaku, Devbox tidak dihentikan karena VS Code terputus, menganggur, atau batas 12 jam. Kuota GPU tetap berlaku.',
       'Pengguna melihat batas izinnya di halaman Devbox dan mendapat notifikasi saat izin diberi, dicabut, dan 30 menit sebelum berakhir.',
       'Bantuan kini menjelaskan bahwa aplikasi yang harus aktif terus (bot Telegram, API, AI agent 24 jam) tidak didukung dan sebaiknya dijalankan di perangkat sendiri atau layanan hosting.',

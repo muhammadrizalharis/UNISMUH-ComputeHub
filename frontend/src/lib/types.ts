@@ -17,6 +17,8 @@ export interface User {
   created_at: string
   avatar?: string | null
   last_seen_at?: string | null
+  /** Izin admin "jalan terus" Devbox (ISO UTC); null/lewat = tidak berlaku. */
+  devbox_hold_until?: string | null
 }
 
 export interface UserCreateResult extends User {

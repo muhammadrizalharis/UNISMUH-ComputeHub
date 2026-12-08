@@ -873,11 +873,13 @@ with sync_playwright() as p:
               dicentang tampil di Copilot Chat devbox.
             </li>
             <li>
-              <b>Devbox VS Code Aktif</b> — kolom <b>Jalan terus</b>: beri izin 12/24/48/72 jam
-              agar devbox seorang pengguna tidak dihentikan otomatis (VS Code terputus,
-              menganggur, batas 12 jam), mis. untuk training panjang; bisa dicabut kapan saja.
-              Kuota GPU tetap berlaku dan devbox tetap memakai satu slot. Pemilik mendapat
-              notifikasi; tindakan tercatat di Log Aktivitas Admin.
+              <b>Devbox jalan terus</b> — beri izin 12/24/48/72 jam agar devbox seorang
+              pengguna tidak dihentikan otomatis (VS Code terputus, menganggur, batas 12 jam),
+              mis. untuk training panjang; bisa dicabut kapan saja. Lewat <b>Pengguna → Aksi →
+              Devbox jalan terus</b> (bisa sebelum devbox dinyalakan) atau kolom{' '}
+              <b>Jalan terus</b> di Laporan → Devbox VS Code Aktif. Kuota GPU tetap berlaku dan
+              devbox tetap memakai satu slot. Pemilik mendapat notifikasi; tindakan tercatat di
+              Log Aktivitas Admin.
             </li>
             <li>
               <b>ComputeHub Devbox (cadangan VRAM)</b> — khusus super admin di Pengaturan:

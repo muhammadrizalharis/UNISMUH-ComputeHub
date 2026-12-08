@@ -8,6 +8,7 @@ import ModelMultiSelect, { parseModelList } from '../components/ModelMultiSelect
 import Spinner from '../components/Spinner'
 import {
   IconChevron,
+  IconClock,
   IconKey,
   IconMail,
   IconPlus,
@@ -19,9 +20,16 @@ import {
 } from '../components/icons'
 import { ApiError, api, ssoStatus } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { accountSourceLabel, cn, formatDateTime } from '../lib/format'
+import { accountSourceLabel, cn, formatDateTime, formatDayTime, parseDate } from '../lib/format'
 import { ROLE_META } from '../lib/roles'
-import type { User, UserCreateResult, UserPolicy, UserPolicyUpdate, UserRole } from '../lib/types'
+import type {
+  DevboxStatus,
+  User,
+  UserCreateResult,
+  UserPolicy,
+  UserPolicyUpdate,
+  UserRole,
+} from '../lib/types'
 
 const ROLES: UserRole[] = ['admin', 'dosen', 'mahasiswa']
 
@@ -36,6 +44,10 @@ export default function Users() {
   const qc = useQueryClient()
   const [showForm, setShowForm] = useState(false)
   const [policyUser, setPolicyUser] = useState<User | null>(null)
+  const [holdUser, setHoldUser] = useState<User | null>(null)
+  // Hasil terbaru beri/cabut izin dari halaman ini (null = dicabut). Dipakai sampai
+  // daftar pengguna dari server ikut memuat kolom izinnya.
+  const [holdOverride, setHoldOverride] = useState<Record<number, string | null>>({})
   const [credInfo, setCredInfo] = useState<UserCreateResult | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -53,6 +65,23 @@ export default function Users() {
   // Akun kampus dan Google lokal lahir dari provider, bukan form password ini.
   const ssoQ = useQuery({ queryKey: ['sso-status'], queryFn: ssoStatus, staleTime: 60_000 })
   const ssoOnly = ssoQ.data?.sso_only ?? false
+
+  // Devbox yang sedang menyala (status & izin jalan terus); cache sama dengan Laporan.
+  const devboxQ = useQuery({
+    queryKey: ['admin-devbox'],
+    queryFn: api.listDevboxes,
+    enabled: user?.role === 'admin',
+    refetchInterval: 30_000,
+  })
+  const devboxOf = (id: number): DevboxStatus | undefined =>
+    (devboxQ.data ?? []).find((b) => b.user_id === id)
+  const holdOf = (u: User): string | null => {
+    const v =
+      u.id in holdOverride
+        ? holdOverride[u.id]
+        : (u.devbox_hold_until ?? devboxOf(u.id)?.hold_until ?? null)
+    return v && (parseDate(v)?.getTime() ?? 0) > Date.now() ? v : null
+  }
 
   const onActionError = (err: unknown) =>
     setActionError(err instanceof ApiError ? err.message : 'Operasi gagal.')
@@ -309,6 +338,15 @@ export default function Users() {
                             <div>
                               <PresenceBadge lastSeen={u.last_seen_at} />
                             </div>
+                            {holdOf(u) && (
+                              <span
+                                className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20"
+                                title="Izin admin: devbox tidak dihentikan otomatis sampai waktu ini"
+                              >
+                                <IconClock className="h-3 w-3" />
+                                Devbox jalan terus s/d {formatDayTime(holdOf(u))}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -413,6 +451,7 @@ export default function Users() {
                             name={u.name}
                             busy={resetMutation.isPending || deleteMutation.isPending}
                             onPolicy={() => setPolicyUser(u)}
+                            onHold={() => setHoldUser(u)}
                             onReset={() => {
                               if (u.is_local) {
                                 setActionError('Akun lokal memakai Google, bukan password aplikasi.')
@@ -461,7 +500,155 @@ export default function Users() {
       {credInfo && (
         <CredentialsModal info={credInfo} onClose={() => setCredInfo(null)} />
       )}
+
+      {holdUser && (
+        <DevboxHoldModal
+          user={holdUser}
+          holdUntil={holdOf(holdUser)}
+          devbox={devboxOf(holdUser.id)}
+          onClose={() => setHoldUser(null)}
+          onChanged={(res) => {
+            setHoldOverride((m) => ({ ...m, [holdUser.id]: res.hold_until ?? null }))
+            void qc.invalidateQueries({ queryKey: ['admin-devbox'] })
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+const HOLD_HOURS = [12, 24, 48, 72]
+
+/** Izin admin "jalan terus" Devbox — bisa diberikan sebelum devbox dinyalakan. */
+function DevboxHoldModal({
+  user,
+  holdUntil,
+  devbox,
+  onClose,
+  onChanged,
+}: {
+  user: User
+  holdUntil: string | null
+  devbox?: DevboxStatus
+  onClose: () => void
+  onChanged: (res: DevboxStatus) => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const mut = useMutation({
+    mutationFn: (hours: number | null) =>
+      hours ? api.holdUserDevbox(user.id, hours) : api.releaseUserDevboxHold(user.id),
+    onSuccess: (res, hours) => {
+      setError(null)
+      setDone(hours ? `Izin ${hours} jam diberikan.` : 'Izin dicabut.')
+      onChanged(res)
+    },
+    onError: (e: unknown) => {
+      setDone(null)
+      setError(e instanceof ApiError ? e.message : 'Operasi gagal.')
+    },
+  })
+
+  // Portal ke body: halaman dibungkus .page-enter (transform) yang membuat
+  // position:fixed dihitung relatif ke konten, bukan viewport.
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-slate-900/60 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="card w-full max-w-md animate-fade-in"
+        onClick={(e) => e.stopPropagation()}
+        data-testid="devbox-hold-modal"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+          <div>
+            <h2 className="font-semibold text-slate-800">Devbox jalan terus — {user.name}</h2>
+            <p className="text-xs text-slate-500">
+              Izin sementara agar devbox tidak dihentikan otomatis.
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100"
+            title="Tutup"
+          >
+            <IconX className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="space-y-4 p-5 text-sm text-slate-600">
+          <div className="space-y-1 rounded-xl bg-slate-50 p-3 ring-1 ring-inset ring-slate-200">
+            <p>
+              Izin:{' '}
+              {holdUntil ? (
+                <b className="text-indigo-700">aktif sampai {formatDayTime(holdUntil)}</b>
+              ) : (
+                <b>belum ada</b>
+              )}
+            </p>
+            <p>
+              Devbox:{' '}
+              {devbox
+                ? `sedang menyala (${devbox.device === 'gpu' ? `GPU ${devbox.gpu_index ?? '-'}` : 'CPU'})`
+                : 'belum menyala — izin langsung berlaku begitu dinyalakan'}
+            </p>
+          </div>
+
+          <ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">
+            <li>
+              Selama izin berlaku, devbox tidak dihentikan karena VS Code terputus, menganggur,
+              atau batas 12 jam. Setelah berakhir, aturan biasa berlaku lagi.
+            </li>
+            <li>
+              Devbox tetap memakai satu slot; bila memakai GPU, VRAM-nya ikut tertahan.
+            </li>
+            <li>
+              {user.role === 'mahasiswa'
+                ? 'Kuota GPU harian akun ini tetap berlaku.'
+                : 'Dosen/admin tidak punya kuota GPU harian: GPU devbox-nya tertahan sampai izin berakhir.'}
+            </li>
+            <li>
+              Pemilik mendapat notifikasi saat izin diberi, dicabut, dan 30 menit sebelum
+              berakhir. Tercatat di Log Aktivitas Admin.
+            </li>
+          </ul>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-slate-700">
+              {holdUntil ? 'Ganti izin (dihitung dari sekarang):' : 'Beri izin dari sekarang:'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {HOLD_HOURS.map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  className="btn-ghost ring-1 ring-inset ring-slate-200"
+                  disabled={mut.isPending}
+                  onClick={() => mut.mutate(h)}
+                >
+                  {h} jam
+                </button>
+              ))}
+              {holdUntil && (
+                <button
+                  type="button"
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 ring-1 ring-inset ring-rose-200 hover:bg-rose-50 disabled:opacity-50"
+                  disabled={mut.isPending}
+                  onClick={() => mut.mutate(null)}
+                >
+                  Cabut izin
+                </button>
+              )}
+            </div>
+            {mut.isPending && <Spinner label="Menyimpan…" />}
+            {done && !mut.isPending && <p className="text-xs text-emerald-600">{done}</p>}
+            {error && <p className="text-xs text-rose-600">{error}</p>}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -1001,12 +1188,14 @@ function RowActions({
   name,
   busy,
   onPolicy,
+  onHold,
   onReset,
   onDelete,
 }: {
   name?: string
   busy: boolean
   onPolicy: () => void
+  onHold: () => void
   onReset: () => void
   onDelete: () => void
 }) {
@@ -1023,8 +1212,8 @@ function RowActions({
     if (left < 8) left = 8
     let top = r.bottom + 6
     // Buka ke ATAS bila ruang bawah sempit (mis. baris terbawah).
-    if (top + 280 > window.innerHeight && r.top - 280 > 0) {
-      top = r.top - 286
+    if (top + 340 > window.innerHeight && r.top - 340 > 0) {
+      top = r.top - 346
     }
     setPos({ top, left })
   }
@@ -1100,6 +1289,16 @@ function RowActions({
                   onClick={() => {
                     setOpen(false)
                     onPolicy()
+                  }}
+                />
+                <ActionItem
+                  Icon={IconClock}
+                  tone="brand"
+                  title="Devbox jalan terus"
+                  desc="Izinkan devbox tetap menyala sementara"
+                  onClick={() => {
+                    setOpen(false)
+                    onHold()
                   }}
                 />
                 <ActionItem
