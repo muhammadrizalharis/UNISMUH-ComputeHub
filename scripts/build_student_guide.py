@@ -392,8 +392,10 @@ class Guide:
              "sebentar; VS Code menyambung kembali sendiri. Selama halaman ComputeHub masih terbuka, "
              "penghentian ini ditahan. Program di dalamnya ikut berhenti; berkas yang sudah disimpan tetap ada. "
              "Devbox juga mati setelah 60 menit tanpa aktivitas (30 menit bila memegang GPU), dengan "
-             "peringatan 5 menit sebelumnya. Kuota GPU hanya terpotong saat VRAM benar-benar dipakai. "
-             "Untuk pekerjaan yang harus terus berjalan setelah VS Code ditutup, pakai Job Batch.",
+             "peringatan 5 menit sebelumnya, dan setelah menyala 12 jam. Kuota GPU hanya terpotong saat "
+             "VRAM benar-benar dipakai. Untuk pekerjaan yang harus terus berjalan setelah VS Code ditutup, "
+             "pakai Job Batch. Training panjang di devbox: minta admin memberi izin \"jalan terus\" "
+             "sementara (12–72 jam) agar devbox tidak dihentikan saat laptop ditutup.",
                  "warn")
 
         # 6 -----------------------------------------------------------------
@@ -518,6 +520,8 @@ class Guide:
             "Kuota habis → job/notebook/Devbox GPU baru ditolak sampai tengah malam (WITA); "
             "kuota pulih otomatis tanpa perlu lapor.",
             "File di Tempat Sampah Penyimpanan terhapus permanen otomatis setelah 7 hari.",
+            "Aplikasi yang harus aktif terus (bot Telegram, API/web, AI agent 24 jam) tidak didukung: "
+            "jalankan di perangkat sendiri/hosting, pakai ComputeHub untuk bagian beratnya.",
         ], ROSE)
         self.tip("Jangan menjalankan loop tak berujung untuk \"menahan\" GPU — kuotamu sendiri "
                  "yang habis, dan sistem otomatis menghentikannya.", "no")

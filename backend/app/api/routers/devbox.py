@@ -11,15 +11,21 @@ Alur dari sisi user:
 
 from __future__ import annotations
 
+import datetime as dt
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_active_user
 from app.api.routers import devbox_ssh, devbox_web
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.logging import get_logger
 from app.models.user import User, UserRole
+from app.services import audit as audit_svc
 from app.services import devbox_keys, devbox_setup
 from app.services import maintenance as maintenance_svc
 from app.services.devbox import (
@@ -205,3 +211,70 @@ async def stop_user_devbox(
             f"({current_user.username or current_user.email})"
         ),
     )
+
+
+class DevboxHoldIn(BaseModel):
+    hours: int = Field(ge=1, description="Lama izin dihitung dari sekarang (jam).")
+
+
+def _admin_only(current_user: User) -> None:
+    if current_user.role != UserRole.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Khusus admin.")
+
+
+async def _hold_target(session: AsyncSession, user_id: int) -> User:
+    target = await session.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pengguna tidak ditemukan.")
+    return target
+
+
+@router.put("/{user_id}/hold")
+async def hold_user_devbox(
+    user_id: int,
+    payload: DevboxHoldIn,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> dict:
+    """Izinkan devbox user tetap menyala N jam (admin).
+
+    Selama izin berlaku, putus koneksi VS Code, menganggur, dan umur maks tidak
+    menghentikan devbox; kuota GPU tetap berlaku. Untuk training panjang yang tidak
+    bisa dijalankan sebagai Job Batch.
+    """
+    _admin_only(current_user)
+    maks = int(settings.DEVBOX_HOLD_MAX_HOURS)
+    if payload.hours > maks:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"Izin maksimal {maks} jam."
+        )
+    target = await _hold_target(session, user_id)
+    until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=payload.hours)
+    target.devbox_hold_until = until
+    await audit_svc.log(
+        session, current_user, "devbox.hold", "user", user_id,
+        f"{payload.hours} jam, s/d {until.isoformat(timespec='minutes')}",
+    )
+    await session.commit()
+    oleh = f"admin id={current_user.id} ({current_user.username or current_user.email})"
+    await devbox_manager.grant_hold(user_id, until.timestamp(), oleh)
+    logger.info("Izin devbox jalan terus user #%s %s jam oleh %s", user_id, payload.hours, oleh)
+    return await devbox_manager.status(user_id)
+
+
+@router.delete("/{user_id}/hold")
+async def release_user_devbox_hold(
+    user_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> dict:
+    """Cabut izin 'jalan terus' (admin): aturan penghentian otomatis berlaku lagi."""
+    _admin_only(current_user)
+    target = await _hold_target(session, user_id)
+    target.devbox_hold_until = None
+    await audit_svc.log(session, current_user, "devbox.hold_clear", "user", user_id, "")
+    await session.commit()
+    oleh = f"admin id={current_user.id} ({current_user.username or current_user.email})"
+    await devbox_manager.grant_hold(user_id, None, oleh)
+    logger.info("Izin devbox jalan terus user #%s dicabut oleh %s", user_id, oleh)
+    return await devbox_manager.status(user_id)

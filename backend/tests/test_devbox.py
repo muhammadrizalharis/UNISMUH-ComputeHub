@@ -551,6 +551,8 @@ class DisconnectReaperTests(IsolatedAsyncioTestCase):
         self.box = devbox.Devbox(user_id=24, gpu_index=0, state=devbox.STATE_RUNNING)
         self.manager._boxes[24] = self.box
         self.manager._stop_and_notify = AsyncMock()
+        # Izin admin dibaca dari DB tiap siklus reaper; tes ini tanpa izin.
+        self.manager._read_holds = AsyncMock(return_value={})
         override = patch.object(settings, "DEVBOX_DISCONNECT_TIMEOUT_SECONDS", 120)
         override.start()
         self.addCleanup(override.stop)
@@ -722,6 +724,165 @@ class DisconnectReaperTests(IsolatedAsyncioTestCase):
         ):
             self.assertTrue(await self.manager.shutdown_user(24))
         self.assertEqual(calls, ["stop", "release"])
+
+
+class DevboxHoldTests(IsolatedAsyncioTestCase):
+    """Izin admin 'jalan terus' (8 Des 2026: training CPU ±12 jam di devbox #36 akan
+    terpotong umur maks 12 jam dan putus koneksi saat laptop ditutup)."""
+
+    def setUp(self) -> None:
+        self.manager = devbox.DevboxManager()
+        self.box = devbox.Devbox(user_id=36, state=devbox.STATE_RUNNING)
+        self.manager._boxes[36] = self.box
+        self.manager._stop_and_notify = AsyncMock()
+        for name, value in (
+            ("DEVBOX_DISCONNECT_TIMEOUT_SECONDS", 1800),
+            ("DEVBOX_MAX_LIFETIME_SECONDS", 43200),
+            ("DEVBOX_IDLE_TIMEOUT_SECONDS", 3600),
+            ("DEVBOX_HOLD_WARN_SECONDS", 1800),
+        ):
+            override = patch.object(settings, name, value)
+            override.start()
+            self.addCleanup(override.stop)
+        for name in ("_audit", "_kirim_notifikasi"):
+            p = patch.object(devbox, name, AsyncMock() if name == "_kirim_notifikasi" else Mock())
+            p.start()
+            self.addCleanup(p.stop)
+
+    async def _reap_once(self, now: float, holds, *, connected=False, cpu=0.0) -> AsyncMock:
+        online = AsyncMock(return_value=False)
+        with (
+            patch.object(devbox.asyncio, "sleep", AsyncMock(side_effect=[None, asyncio.CancelledError()])),
+            patch.object(devbox.time, "time", return_value=now),
+            patch.object(self.manager, "_resource_stats", AsyncMock(
+                return_value={self.box.container: {"cpu_percent": cpu}})),
+            patch.object(self.manager, "_sample_resources", AsyncMock()),
+            patch.object(self.manager, "_gpu_busy", AsyncMock(return_value=False)),
+            patch.object(self.manager, "_is_container_running", AsyncMock(return_value=True)),
+            patch.object(self.manager, "_client_connected", AsyncMock(return_value=connected)),
+            patch.object(self.manager, "_owner_online", online),
+            patch.object(self.manager, "_read_holds", AsyncMock(return_value=holds)),
+            patch.object(self.manager, "_log_touched", Mock(return_value=False)),
+            patch.object(devbox, "_adopt_jobs", AsyncMock()),
+            patch.object(self.manager, "_sweep_stale", AsyncMock()),
+        ):
+            await self.manager._reap_loop()
+        return online
+
+    async def test_izin_menahan_putus_umur_maks_dan_menganggur(self) -> None:
+        start = 1_000_000.0
+        self.box.created_at = start
+        self.box.last_active = start
+        self.box.client_connected = False
+        self.box._disconnected_at = start
+        now = start + 50_000  # > 12 jam menyala, > 30 mnt terputus, > 1 jam menganggur
+        online = await self._reap_once(now, {36: now + 7200})
+        self.manager._stop_and_notify.assert_not_awaited()
+        online.assert_not_awaited()  # izin cukup; tak perlu membaca heartbeat
+        self.assertIsNone(self.box._disconnected_at)
+        self.assertEqual(self.box.hold_until, now + 7200)
+        with patch.object(devbox.time, "time", return_value=now):
+            info = self.box.info()
+        self.assertIsNotNone(info["hold_until"])
+        self.assertEqual(info["hold_remaining_seconds"], 7200)
+
+    async def test_izin_berakhir_umur_maks_berlaku_lagi(self) -> None:
+        start = 1_000_000.0
+        self.box.created_at = start
+        self.box.last_active = start
+        self.box.hold_until = start + 49_000  # sudah lewat pada siklus ini
+        await self._reap_once(start + 50_000, {}, connected=True, cpu=50.0)
+        self.manager._stop_and_notify.assert_awaited_once()
+        self.assertIn("Izin admin", self.manager._stop_and_notify.call_args.args[2])
+        self.assertIsNone(self.box.hold_until)
+
+    async def test_izin_berakhir_menganggur_dihitung_ulang(self) -> None:
+        start = 1_000_000.0
+        self.box.created_at = start + 40_000  # masih di bawah umur maks
+        self.box.last_active = start
+        self.box.hold_until = start + 49_000
+        now = start + 50_000
+        await self._reap_once(now, {}, connected=True)
+        self.manager._stop_and_notify.assert_not_awaited()
+        self.assertEqual(self.box.last_active, now)
+        self.assertTrue(self.box._hold_ended)
+
+    async def test_peringatan_sebelum_izin_berakhir_sekali_saja(self) -> None:
+        now = 1_000_000.0
+        self.box.created_at = now
+        holds = {36: now + 600}
+        await self._reap_once(now, holds, connected=True)
+        await self._reap_once(now + 60, holds, connected=True)
+        devbox._kirim_notifikasi.assert_awaited_once()
+        self.assertEqual(devbox._kirim_notifikasi.call_args.args[1], "devbox_hold_ending")
+
+    async def test_db_gagal_izin_di_memori_tetap_berlaku(self) -> None:
+        start = 1_000_000.0
+        self.box.created_at = start
+        self.box.last_active = start
+        now = start + 50_000
+        self.box.hold_until = now + 3600
+        await self._reap_once(now, None)
+        self.manager._stop_and_notify.assert_not_awaited()
+        self.assertEqual(self.box.hold_until, now + 3600)
+
+    async def test_putus_dengan_izin_tidak_menghitung_mundur(self) -> None:
+        self.assertFalse(await self.manager._reap_disconnected(self.box, False, 100, izin=True))
+        self.assertIsNone(self.box._disconnected_at)
+        self.assertFalse(self.box._disconnect_held)
+        # Izin berakhir -> hitung mundur penuh mulai dari saat itu.
+        self.assertFalse(await self.manager._reap_disconnected(self.box, False, 5000))
+        self.assertFalse(await self.manager._reap_disconnected(self.box, False, 6799))
+        self.assertTrue(await self.manager._reap_disconnected(self.box, False, 6800))
+
+    async def test_grant_dan_cabut_izin(self) -> None:
+        now = devbox.time.time()
+        self.box._disconnected_at = now - 100
+        await self.manager.grant_hold(36, now + 3600, "admin id=19")
+        self.assertTrue(self.box.held())
+        self.assertIsNone(self.box._disconnected_at)
+        self.assertEqual(devbox._kirim_notifikasi.call_args.args[1], "devbox_hold")
+        self.box.last_active = 0
+        await self.manager.grant_hold(36, None, "admin id=19")
+        self.assertFalse(self.box.held())
+        self.assertTrue(self.box._hold_ended)
+        self.assertGreater(self.box.last_active, 0)
+        self.assertIsNone(self.box.info()["hold_until"])
+
+    async def test_router_izin_hanya_admin_dan_dibatasi(self) -> None:
+        from fastapi import HTTPException
+
+        from app.api.routers import devbox as router
+        from app.models.user import UserRole
+
+        target = SimpleNamespace(devbox_hold_until=None)
+        session = SimpleNamespace(get=AsyncMock(return_value=target), commit=AsyncMock())
+        admin = SimpleNamespace(id=19, role=UserRole.admin, username="admin", email="a@x")
+        mhs = SimpleNamespace(id=36, role=UserRole.mahasiswa, username="m", email="m@x")
+        with (
+            patch.object(router.audit_svc, "log", AsyncMock()) as audit_log,
+            patch.object(router.devbox_manager, "grant_hold", AsyncMock()) as grant,
+            patch.object(router.devbox_manager, "status", AsyncMock(return_value={"user_id": 36})),
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                await router.hold_user_devbox(36, router.DevboxHoldIn(hours=24), session, mhs)
+            self.assertEqual(ctx.exception.status_code, 403)
+            with self.assertRaises(HTTPException) as ctx:
+                await router.hold_user_devbox(36, router.DevboxHoldIn(hours=10_000), session, admin)
+            self.assertEqual(ctx.exception.status_code, 400)
+            grant.assert_not_awaited()
+
+            await router.hold_user_devbox(36, router.DevboxHoldIn(hours=24), session, admin)
+            self.assertIsNotNone(target.devbox_hold_until)
+            sisa = (target.devbox_hold_until - devbox.dt.datetime.now(devbox.dt.timezone.utc))
+            self.assertAlmostEqual(sisa.total_seconds(), 24 * 3600, delta=60)
+            self.assertEqual(audit_log.call_args.args[2], "devbox.hold")
+            self.assertEqual(grant.call_args.args[1], target.devbox_hold_until.timestamp())
+
+            await router.release_user_devbox_hold(36, session, admin)
+            self.assertIsNone(target.devbox_hold_until)
+            self.assertIsNone(grant.call_args.args[1])
+            self.assertEqual(session.commit.await_count, 2)
 
 
 @skipUnless(os.environ.get("CH_DEVBOX_DOCKER_SMOKE") == "1", "Docker smoke test is opt-in")

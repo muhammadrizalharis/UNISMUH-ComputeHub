@@ -599,6 +599,14 @@ with sync_playwright() as p:
           Jadi kalau mau <b>“submit lalu ditinggal (laptop dimatikan)”</b> → pakai{' '}
           <b>Job Batch</b>, bukan notebook interaktif.
         </p>
+        <p>
+          <b>Aplikasi yang harus aktif terus</b> (bot Telegram, API/web, AI agent 24 jam){' '}
+          <b>tidak didukung</b>: Job Batch, Notebook, dan Devbox semuanya punya batas waktu
+          dan ikut berhenti saat server dipelihara, tanpa menyala ulang sendiri. Jalankan
+          aplikasinya di perangkat sendiri atau layanan hosting, lalu pakai ComputeHub untuk
+          bagian beratnya (training, eksperimen). Model AI kampus bisa dipanggil dari luar
+          lewat kunci API Ollama (minta ke admin).
+        </p>
       </Section>
 
       <Section title="Devbox — ngoding di VS Code sendiri, tenaganya dari server">
@@ -672,6 +680,14 @@ with sync_playwright() as p:
         <p>
           Untuk pekerjaan panjang yang ingin <b>ditinggal dengan laptop dimatikan</b>,
           tetap pakai <b>Job Batch</b> — devbox butuh Anda tersambung.
+        </p>
+        <p>
+          Devbox juga berhenti setelah menyala <b>12 jam</b>. Bila training panjang di devbox
+          harus tetap berjalan saat laptop ditutup, minta admin memberi izin{' '}
+          <b>jalan terus</b> sementara (12–72 jam). Selama izin berlaku, devbox tidak
+          dihentikan karena VS Code terputus, menganggur, atau batas 12 jam; kuota GPU tetap
+          berlaku. Halaman Devbox menampilkan batas izinnya, dan notifikasi dikirim 30 menit
+          sebelum izin berakhir.
         </p>
       </Section>
 
@@ -855,6 +871,13 @@ with sync_playwright() as p:
               <b>Model Asisten AI</b> (Pengaturan, per peran, atau Limit khusus pengguna) — bisa
               mencentang beberapa model; model ★ utama dipakai Asisten web, semua model yang
               dicentang tampil di Copilot Chat devbox.
+            </li>
+            <li>
+              <b>Devbox VS Code Aktif</b> — kolom <b>Jalan terus</b>: beri izin 12/24/48/72 jam
+              agar devbox seorang pengguna tidak dihentikan otomatis (VS Code terputus,
+              menganggur, batas 12 jam), mis. untuk training panjang; bisa dicabut kapan saja.
+              Kuota GPU tetap berlaku dan devbox tetap memakai satu slot. Pemilik mendapat
+              notifikasi; tindakan tercatat di Log Aktivitas Admin.
             </li>
             <li>
               <b>ComputeHub Devbox (cadangan VRAM)</b> — khusus super admin di Pengaturan:

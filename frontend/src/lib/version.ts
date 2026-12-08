@@ -1,7 +1,7 @@
 // Riwayat versi platform. Satu versi = satu gelombang pengembangan nyata di repo
 // (bukan penomoran otomatis per commit), supaya isinya bisa dibaca orang awam.
 
-export const APP_VERSION = '2.0.4'
+export const APP_VERSION = '2.0.5'
 
 export type Release = {
   version: string
@@ -13,6 +13,19 @@ export type Release = {
 
 /** Terbaru di urutan pertama. */
 export const RELEASES: Release[] = [
+  {
+    version: '2.0.5',
+    date: '8 Desember 2026',
+    title: 'Izin Devbox "jalan terus" untuk training panjang',
+    summary:
+      'Admin bisa mengizinkan Devbox seorang pengguna tetap menyala sementara, sehingga training panjang tidak terhenti saat laptop ditutup.',
+    highlights: [
+      'Admin: tabel Devbox VS Code Aktif punya kolom "Jalan terus" untuk memberi izin 12, 24, 48, atau 72 jam, dan bisa dicabut kapan saja.',
+      'Selama izin berlaku, Devbox tidak dihentikan karena VS Code terputus, menganggur, atau batas 12 jam. Kuota GPU tetap berlaku.',
+      'Pengguna melihat batas izinnya di halaman Devbox dan mendapat notifikasi saat izin diberi, dicabut, dan 30 menit sebelum berakhir.',
+      'Bantuan kini menjelaskan bahwa aplikasi yang harus aktif terus (bot Telegram, API, AI agent 24 jam) tidak didukung dan sebaiknya dijalankan di perangkat sendiri atau layanan hosting.',
+    ],
+  },
   {
     version: '2.0.4',
     date: '2 Desember 2026',

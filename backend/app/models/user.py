@@ -67,6 +67,11 @@ class User(Base):
     last_seen_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
+    # Izin admin: devbox user ini tidak dihentikan otomatis (putus koneksi, menganggur,
+    # umur maks) sampai waktu ini. Kuota GPU tetap berlaku. None/lewat = aturan biasa.
+    devbox_hold_until: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
 
     # Sesi tunggal (1 perangkat per akun, BERLAKU SEMUA PERAN) demi keamanan &
     # privasi: menyimpan ID sesi (sid) yang dibawa JWT login terakhir. Setiap login

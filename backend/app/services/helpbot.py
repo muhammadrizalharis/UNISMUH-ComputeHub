@@ -123,6 +123,13 @@ _KNOWLEDGE = """
   sampler aktif tidak dapat direkonstruksi. Jangan restart saat pengguna aktif.
 - Untuk pekerjaan panjang yang ditinggal dengan laptop dimatikan, pakai Job Batch —
   devbox membutuhkan pengguna tetap tersambung.
+- Devbox juga berhenti setelah menyala 12 jam. IZIN "JALAN TERUS": untuk training
+  panjang di devbox yang harus tetap berjalan saat laptop ditutup, pengguna MINTA ADMIN
+  (admin: tabel Devbox VS Code Aktif -> kolom "Jalan terus", 12/24/48/72 jam, bisa
+  dicabut). Selama izin berlaku, devbox tidak dihentikan karena VS Code terputus,
+  menganggur, atau batas 12 jam; kuota GPU tetap berlaku. Halaman Devbox menampilkan
+  "izin admin jalan terus s/d <waktu>"; notifikasi dikirim saat izin diberi/dicabut dan
+  30 menit sebelum berakhir. Pengguna TIDAK bisa menyalakan izin sendiri.
 
 == TERMINAL & GIT ==
 - Buka: tombol Terminal di toolbar notebook atau Ctrl+` (ala VS Code). Berisi bash,
@@ -218,6 +225,12 @@ _KNOWLEDGE = """
   bergeser). Sisa kuota tampil di Dashboard. Kuota pulih otomatis — tidak perlu lapor.
   Job, notebook, dan Devbox ikut menghitung, tetapi hanya saat VRAM benar-benar dipakai.
 - Batas waktu job = sisa kuota harian saat submit.
+- APLIKASI YANG HARUS AKTIF TERUS (bot Telegram, API/web, AI agent 24 jam) TIDAK
+  didukung: Job Batch, Notebook, dan Devbox punya batas waktu, Job Batch memesan GPU
+  selama berjalan, dan semuanya berhenti saat server dipelihara tanpa menyala ulang
+  sendiri. Sarankan menjalankan aplikasinya di perangkat sendiri / layanan hosting, dan
+  memakai ComputeHub untuk bagian berat (training, eksperimen). Model AI kampus bisa
+  dipakai dari luar lewat kunci API Ollama (minta ke admin).
 - Kuota habis -> job/notebook/Devbox GPU baru ditolak ("Kuota GPU harian habis") sampai
   tengah malam; berkas tetap aman.
 - Batas VRAM/RAM/CPU per-user sesuai kebijakan. Dosen: tanpa kuota harian.

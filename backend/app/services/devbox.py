@@ -347,6 +347,38 @@ def _prune_home(home: Path) -> bool:
     return dihapus
 
 
+def _epoch(value: dt.datetime | None) -> float | None:
+    """Waktu DB -> epoch detik (naif dianggap UTC)."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=dt.timezone.utc)
+    return value.timestamp()
+
+
+def _jam_lokal(epoch: float) -> str:
+    """Epoch -> 'dd/mm HH.MM <zona>' di zona laporan (untuk teks notifikasi)."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(settings.REPORT_TIMEZONE or "UTC")
+    except Exception:  # noqa: BLE001
+        tz = dt.timezone.utc
+    t = dt.datetime.fromtimestamp(epoch, tz)
+    return f"{t:%d/%m %H.%M} {t.tzname() or ''}".strip()
+
+
+def _hold_fields(until: float | None, now: float | None = None) -> dict:
+    """Bidang izin admin 'jalan terus' untuk status devbox (kosong bila tak berlaku)."""
+    now = time.time() if now is None else now
+    if until is None or until <= now:
+        return {"hold_until": None, "hold_remaining_seconds": None}
+    return {
+        "hold_until": dt.datetime.fromtimestamp(until, dt.timezone.utc).isoformat(),
+        "hold_remaining_seconds": until - now,
+    }
+
+
 def _baru_terlihat(seen: dt.datetime | None, window: int, now: dt.datetime | None = None) -> bool:
     """Heartbeat terakhir (User.last_seen_at) masih dalam `window` detik?"""
     if seen is None or window <= 0:
@@ -1018,6 +1050,11 @@ class Devbox:
     _disconnected_at: float | None = None
     # VS Code terputus tetapi pemilik masih membuka ComputeHub -> hitung mundur ditahan.
     _disconnect_held: bool = False
+    # Izin admin "jalan terus" (epoch; None = tidak ada). Disegarkan reaper dari DB.
+    hold_until: float | None = None
+    _hold_warned: bool = False
+    # Izin baru saja berakhir -> pesan penghentian umur maks menyebut izinnya.
+    _hold_ended: bool = False
     _log_mtime: float = 0.0
     _task: asyncio.Task | None = None
 
@@ -1039,6 +1076,12 @@ class Devbox:
         if web_enabled() and self.state == STATE_RUNNING and self.web_ready:
             return web_base_path(self.user_id)
         return ""
+
+    def held(self, now: float | None = None) -> bool:
+        """Izin admin 'jalan terus' sedang berlaku?"""
+        return self.hold_until is not None and self.hold_until > (
+            time.time() if now is None else now
+        )
 
     @property
     def idle_timeout(self) -> int:
@@ -1089,6 +1132,7 @@ class Devbox:
             ),
             "disconnect_held_online": self._disconnect_held,
             "max_lifetime_seconds": int(settings.DEVBOX_MAX_LIFETIME_SECONDS),
+            **_hold_fields(self.hold_until),
         }
 
 
@@ -1601,6 +1645,7 @@ class DevboxManager:
                 return self._queue_info(tiket)
             # Batas waktu tetap dikirim walau devbox mati: dipakai UI untuk menjelaskan
             # aturan SEBELUM user menyalakannya.
+            holds = await self._read_holds([int(user_id)])
             return {
                 "user_id": int(user_id),
                 "state": STATE_STOPPED,
@@ -1609,6 +1654,7 @@ class DevboxManager:
                 "idle_timeout_seconds": int(settings.DEVBOX_IDLE_TIMEOUT_SECONDS),
                 "disconnect_timeout_seconds": int(settings.DEVBOX_DISCONNECT_TIMEOUT_SECONDS),
                 "max_lifetime_seconds": int(settings.DEVBOX_MAX_LIFETIME_SECONDS),
+                **_hold_fields((holds or {}).get(int(user_id))),
             }
         if box.state in (STATE_RUNNING, STATE_NEEDS_LOGIN):
             if not await self._is_container_running(box.container):
@@ -2534,8 +2580,112 @@ class DevboxManager:
             return False
         return _baru_terlihat(seen, window)
 
+    async def _read_holds(self, user_ids: list[int]) -> dict[int, float] | None:
+        """Izin admin 'jalan terus' yang masih berlaku (uid -> epoch). None = DB gagal dibaca."""
+        if not user_ids:
+            return {}
+        try:
+            async with AsyncSessionLocal() as db:
+                rows = (
+                    await db.execute(
+                        select(User.id, User.devbox_hold_until).where(
+                            User.id.in_([int(u) for u in user_ids]),
+                            User.devbox_hold_until.is_not(None),
+                        )
+                    )
+                ).all()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Izin devbox tak terbaca: %s", exc)
+            return None
+        now = time.time()
+        holds: dict[int, float] = {}
+        for uid, until in rows:
+            t = _epoch(until)
+            if t is not None and t > now:
+                holds[int(uid)] = t
+        return holds
+
+    async def _refresh_hold(
+        self, box: Devbox, holds: dict[int, float] | None, now: float
+    ) -> bool:
+        """Selaraskan izin admin dari DB; True = penghentian otomatis ditunda.
+
+        DB gagal dibaca (holds None) -> nilai di memori dipakai apa adanya, supaya
+        gangguan sesaat tidak mematikan devbox yang sedang diizinkan.
+        """
+        sebelumnya = box.hold_until
+        if holds is not None:
+            box.hold_until = holds.get(box.user_id)
+        izin = box.held(now)
+        if izin:
+            box._hold_ended = False
+            sisa = (box.hold_until or now) - now
+            warn = int(settings.DEVBOX_HOLD_WARN_SECONDS)
+            if warn > 0 and sisa <= warn and not box._hold_warned:
+                box._hold_warned = True
+                _audit(box.user_id, f"PERINGATAN IZIN BERAKHIR sisa={int(sisa)}s (notifikasi dikirim)")
+                await _kirim_notifikasi(
+                    box.user_id,
+                    "devbox_hold_ending",
+                    "Izin devbox jalan terus segera berakhir",
+                    f"Izin dari admin berakhir sekitar {max(1, int(sisa // 60))} menit lagi "
+                    f"({_jam_lokal(box.hold_until or now)}). Setelah itu aturan biasa berlaku: "
+                    "devbox berhenti bila VS Code terputus, menganggur, atau sudah melewati "
+                    "batas umur. Simpan hasil pekerjaan Anda.",
+                )
+        elif sebelumnya is not None:
+            _audit(box.user_id, "IZIN JALAN TERUS BERAKHIR -> aturan biasa berlaku lagi")
+            self._end_hold(box, now)
+        return izin
+
+    @staticmethod
+    def _end_hold(box: Devbox, now: float) -> None:
+        # Hitungan menganggur dimulai dari sekarang (dengan peringatan seperti biasa),
+        # bukan langsung dimatikan karena menganggur selama izin berlaku.
+        box.hold_until = None
+        box._hold_warned = False
+        box._hold_ended = True
+        box.last_active = now
+        box.warned = False
+
+    async def grant_hold(self, user_id: int, until: float | None, oleh: str) -> None:
+        """Terapkan izin admin pada devbox yang sedang menyala + kabari pemiliknya.
+
+        Nilai di DB sudah disimpan pemanggil; ini hanya menyegarkan memori agar
+        berlaku seketika (tanpa menunggu siklus reaper berikutnya).
+        """
+        uid = int(user_id)
+        box = self._boxes.get(uid)
+        if until is None:
+            if box is not None and box.hold_until is not None:
+                self._end_hold(box, time.time())
+            _audit(uid, f"IZIN JALAN TERUS DICABUT oleh {oleh}")
+            await _kirim_notifikasi(
+                uid,
+                "devbox_hold",
+                "Izin devbox jalan terus dicabut",
+                "Admin mencabut izin devbox Anda untuk tetap menyala. Aturan biasa berlaku "
+                "lagi: devbox berhenti bila VS Code terputus, menganggur, atau melewati batas umur.",
+            )
+            return
+        if box is not None:
+            box.hold_until = until
+            box._hold_warned = False
+            box._hold_ended = False
+            box._disconnected_at = None
+        _audit(uid, f"IZIN JALAN TERUS sampai {_jam_lokal(until)} oleh {oleh}")
+        await _kirim_notifikasi(
+            uid,
+            "devbox_hold",
+            "Devbox diizinkan tetap menyala",
+            f"Admin mengizinkan devbox Anda tetap menyala sampai {_jam_lokal(until)}, walau "
+            "VS Code atau laptop ditutup. Kuota GPU tetap berlaku. Setelah itu aturan biasa "
+            "berlaku lagi.",
+        )
+
     async def _reap_disconnected(
-        self, box: Devbox, connected: bool | None, now: float, online: bool = False
+        self, box: Devbox, connected: bool | None, now: float, online: bool = False,
+        izin: bool = False,
     ) -> bool:
         previous = box.client_connected
         box.client_connected = connected
@@ -2543,6 +2693,12 @@ class DevboxManager:
         if connected is not False or timeout <= 0:
             if connected is True and previous is not True:
                 _audit(box.user_id, "KLIEN VS CODE TERSAMBUNG (penghentian otomatis dibatalkan)")
+            box._disconnected_at = None
+            box._disconnect_held = False
+            return False
+        if izin:
+            if previous is not False:
+                _audit(box.user_id, "KLIEN VS CODE TERPUTUS, izin admin berlaku (penghentian ditahan)")
             box._disconnected_at = None
             box._disconnect_held = False
             return False
@@ -2772,6 +2928,7 @@ class DevboxManager:
                             "Kuota penuh lagi besok. Berkas Anda aman di Penyimpanan.",
                         )
 
+                holds = await self._read_holds([b.user_id for b in boxes])
                 for box in boxes:
                     if self._boxes.get(box.user_id) is not box:
                         continue
@@ -2801,9 +2958,12 @@ class DevboxManager:
                         box._task = asyncio.create_task(self._launch_ssh(box))
                     # Ambang "sibuk" dilonggarkan saat klien VS Code tersambung supaya
                     # pengguna yang sedang MEMBACA kode tidak dikira menganggur.
+                    izin = await self._refresh_hold(box, holds, now)
                     tersambung = await self._client_connected(box)
-                    online = tersambung is False and await self._owner_online(box.user_id)
-                    if await self._reap_disconnected(box, tersambung, time.time(), online):
+                    online = (
+                        tersambung is False and not izin and await self._owner_online(box.user_id)
+                    )
+                    if await self._reap_disconnected(box, tersambung, time.time(), online, izin):
                         continue
                     ambang = (
                         float(settings.DEVBOX_BUSY_CPU_CONNECTED_PERCENT)
@@ -2813,13 +2973,22 @@ class DevboxManager:
                     if stats.get(box.container, 0.0) >= ambang or self._log_touched(box):
                         box.last_active = now
                         box.warned = False
+                    if izin:
+                        # Izin admin: umur maks & menganggur ditunda (kuota GPU di atas tetap).
+                        continue
                     if life > 0 and (now - box.created_at) > life:
                         logger.info("Devbox #%d melewati umur maks -> dimatikan.", box.user_id)
                         await self._stop_and_notify(
                             box,
                             "Devbox dihentikan (batas waktu)",
-                            "Devbox Anda sudah menyala melewati batas maksimum. Berkas Anda "
-                            "aman di Penyimpanan — silakan nyalakan lagi bila masih diperlukan.",
+                            (
+                                "Izin admin untuk tetap menyala sudah berakhir dan devbox Anda "
+                                "sudah melewati batas umur maksimum. "
+                                if box._hold_ended
+                                else "Devbox Anda sudah menyala melewati batas maksimum. "
+                            )
+                            + "Berkas Anda aman di Penyimpanan — silakan nyalakan lagi bila "
+                            "masih diperlukan.",
                         )
                         continue
                     timeout = box.idle_timeout

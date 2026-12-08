@@ -444,6 +444,10 @@ class Settings(BaseSettings):
     # (heartbeat terakhir <= nilai ini, detik). 0 = nonaktif.
     DEVBOX_DISCONNECT_ONLINE_GRACE_SECONDS: int = 180
     DEVBOX_MAX_LIFETIME_SECONDS: int = 43200       # umur maks 12 jam -> selalu dibebaskan
+    # Izin admin "jalan terus" per user (mis. training panjang): selama berlaku, putus
+    # koneksi, menganggur, dan umur maks tidak menghentikan devbox. Kuota GPU tetap.
+    DEVBOX_HOLD_MAX_HOURS: int = 168               # durasi izin terpanjang (7 hari)
+    DEVBOX_HOLD_WARN_SECONDS: int = 1800           # notifikasi sebelum izin berakhir
     DEVBOX_SAMPLE_INTERVAL_SECONDS: float = 60.0   # interval reaper cek aktivitas
     DEVBOX_BUSY_CPU_PERCENT: float = 2.0           # CPU >= nilai ini dianggap "sedang dipakai"
     # Saat klien VS Code TERSAMBUNG, "diam" pun tetap menyisakan aktivitas latar kecil

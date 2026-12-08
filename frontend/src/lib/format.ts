@@ -30,6 +30,13 @@ export function formatDateTime(iso: string | null | undefined): string {
   })
 }
 
+/** Tanggal + jam ringkas tanpa tahun/detik, mis. "08 Des 23.00". */
+export function formatDayTime(iso: string | null | undefined): string {
+  const d = parseDate(iso)
+  if (!d) return '-'
+  return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
 export function timeAgo(iso: string | null | undefined): string {
   const d = parseDate(iso)
   if (!d) return '-'

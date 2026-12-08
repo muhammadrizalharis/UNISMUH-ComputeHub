@@ -1172,6 +1172,16 @@ export const api = {
   stopUserDevbox(userId: number): Promise<void> {
     return request<void>(`/devbox/${userId}/stop`, { method: 'POST' })
   },
+  /** Izin admin: devbox user tetap menyala `hours` jam (putus/menganggur/umur maks ditunda). */
+  holdUserDevbox(userId: number, hours: number): Promise<DevboxStatus> {
+    return request<DevboxStatus>(`/devbox/${userId}/hold`, {
+      method: 'PUT',
+      body: JSON.stringify({ hours }),
+    })
+  },
+  releaseUserDevboxHold(userId: number): Promise<DevboxStatus> {
+    return request<DevboxStatus>(`/devbox/${userId}/hold`, { method: 'DELETE' })
+  },
   devboxDisk(): Promise<DevboxDiskUsage> {
     return request<DevboxDiskUsage>('/devbox/disk')
   },

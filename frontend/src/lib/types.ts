@@ -1168,6 +1168,9 @@ export interface DevboxStatus {
   /** VS Code terputus, tetapi pemilik masih membuka ComputeHub: hitung mundur ditahan. */
   disconnect_held_online?: boolean
   max_lifetime_seconds?: number
+  /** Izin admin "jalan terus" berlaku sampai waktu ini (ISO UTC); null = tidak ada. */
+  hold_until?: string | null
+  hold_remaining_seconds?: number | null
   queue_position?: number
   queue_waiting?: number
   queue_ready?: boolean

@@ -20,7 +20,7 @@ import {
 } from '../components/icons'
 import Spinner from '../components/Spinner'
 import { ApiError, api } from '../lib/api'
-import { cn } from '../lib/format'
+import { cn, formatDayTime } from '../lib/format'
 import type { DevboxStatus } from '../lib/types'
 
 const AKTIF = ['starting', 'needs_login', 'running', 'queued']
@@ -262,10 +262,19 @@ function SiapDipakai({
             ? 'Belum terdeteksi'
             : status.client_connected
               ? 'Tersambung'
-              : status.disconnect_held_online
-                ? 'Terputus — devbox tetap menyala selama halaman ComputeHub ini terbuka'
-                : 'Terputus'}
+              : status.hold_until
+                ? 'Terputus — devbox tetap menyala (izin admin)'
+                : status.disconnect_held_online
+                  ? 'Terputus — devbox tetap menyala selama halaman ComputeHub ini terbuka'
+                  : 'Terputus'}
         </p>
+        {status.hold_until && (
+          <p className="mt-1 text-sm font-medium text-indigo-700" data-testid="devbox-hold">
+            Admin mengizinkan devbox ini tetap menyala sampai {formatDayTime(status.hold_until)}.
+            Laptop dan VS Code boleh ditutup; program di dalamnya tetap berjalan. Kuota GPU tetap
+            berlaku.
+          </p>
+        )}
         <p className="mt-1 text-sm text-emerald-700">
           Kode dan berkas tersimpan di ruang kerja Anda (sama dengan menu Penyimpanan)
           {status.folder ? (
@@ -732,8 +741,14 @@ export default function Devbox() {
               Setel ulang
             </button>
             <span className="ml-auto text-xs text-slate-500">
-              Menyala {durasi(status?.uptime_seconds)} · berhenti otomatis setelah{' '}
-              {durasi(status?.idle_timeout_seconds)} menganggur
+              Menyala {durasi(status?.uptime_seconds)} ·{' '}
+              {status?.hold_until ? (
+                <>izin admin jalan terus s/d {formatDayTime(status.hold_until)}</>
+              ) : (
+                <>
+                  berhenti otomatis setelah {durasi(status?.idle_timeout_seconds)} menganggur
+                </>
+              )}
             </span>
           </div>
         )}
@@ -768,7 +783,8 @@ export default function Devbox() {
             {status?.max_lifetime_seconds
               ? ` atau melewati ${durasi(status.max_lifetime_seconds)}`
               : ''}
-            . Berkas tetap aman.
+            . Berkas tetap aman. Untuk training panjang yang harus tetap berjalan saat laptop
+            ditutup, minta admin memberi izin <b>jalan terus</b> sementara.
           </li>
           {status?.web_enabled !== false ? (
             <li>
