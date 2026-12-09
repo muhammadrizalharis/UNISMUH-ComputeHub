@@ -44,7 +44,8 @@ DILAPORKAN=0   # penjaga: drill tidak boleh pernah selesai tanpa kabar
 kabar() { [ "${COMPUTEHUB_NO_OPS_EVENT:-0}" = 1 ] && return 0; "$PY" "$MAIL" "$1" "$2" >/dev/null 2>&1 || true; }
 
 cleanup() {
-  sudo -n docker rm -f "$CTR" >/dev/null 2>&1
+  # -v: volume data postgres anonim (±1 GB) ikut dihapus, tidak menumpuk tiap bulan.
+  sudo -n docker rm -fv "$CTR" >/dev/null 2>&1
   if [ "$DILAPORKAN" -eq 0 ]; then
     echo "HASIL: TIDAK JELAS — skrip berhenti sebelum sempat menyimpulkan." >>"$LOG"
     kabar "[PENTING] Restore drill backup BERHENTI TAK TERDUGA" "$LOG"
@@ -111,7 +112,7 @@ fi
 say "db.sql: $(wc -l < "$TMP/db.sql") baris"
 
 # 4) postgres sementara (tanpa publish port; nama ch-* milik kita)
-sudo -n docker rm -f "$CTR" >/dev/null 2>&1
+sudo -n docker rm -fv "$CTR" >/dev/null 2>&1
 if ! sudo -n docker run -d --name "$CTR" -e POSTGRES_PASSWORD=drill "$IMG" >/dev/null 2>>"$LOG"; then
   fail "gagal start container $CTR"
 fi
