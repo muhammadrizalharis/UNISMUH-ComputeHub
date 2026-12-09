@@ -23,7 +23,7 @@ ExecStartPre=%h/DATA_ICAL/SERVER-KAMPUS/scripts/ensure_nfs_mounts.sh
 # --group-add 999: akses /var/run/docker.sock (gid grup docker) TANPA sudo di dalam
 # --user 1015  : file _jobs/log tetap milik user host (container kernel/job bisa menulis)
 ExecStart=/usr/bin/sudo -n /usr/bin/docker run --rm --name ComputeHub-app \
-  --init --network host --pid host \
+  --init --network host --pid host --ulimit core=0 \
   --user 1015:1015 --group-add 999 \
   --runtime nvidia -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=utility \
   -e HOME=%h -e TZ=Asia/Makassar -e PYTHONUNBUFFERED=1 \

@@ -49,3 +49,6 @@ scripts/net-health-agent.py
 
 # Suite pengujian internal (akun QA, tangkapan layar, laporan) — privat, hanya di server
 testing/
+
+# Core dump proses yang crash (isi memori, bisa memuat rahasia) — jangan pernah ter-commit
+core.[0-9]*
