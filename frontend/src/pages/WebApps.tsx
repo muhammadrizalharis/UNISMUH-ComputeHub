@@ -6,7 +6,7 @@ import RefreshButton from '../components/RefreshButton'
 import Spinner from '../components/Spinner'
 import { IconCopy, IconGlobe, IconPlay, IconPlus, IconStop, IconTrash } from '../components/icons'
 import { ApiError, api } from '../lib/api'
-import { cn, formatDayTime } from '../lib/format'
+import { cn, formatDate } from '../lib/format'
 import type {
   WebApp,
   WebAppCreate,
@@ -151,6 +151,12 @@ function LimitsBar({ data }: { data: WebAppsResponse }) {
         <span>RAM per web: <b>{l.ram_mb > 0 ? `${Math.round(l.ram_mb)} MiB` : 'tanpa batas'}</b></span>
         <span>Masa berlaku: <b>{l.valid_days > 0 ? `${l.valid_days} hari` : 'tanpa batas'}</b></span>
         <span>Tanpa GPU</span>
+        {l.max_web_apps > 0 && l.used >= l.max_web_apps && (
+          <span className="w-full text-xs text-amber-700">
+            Batas jumlah web akun Anda sudah tercapai. Hapus web yang tidak dipakai atau minta admin
+            menaikkan batasnya.
+          </span>
+        )}
       </div>
       {!l.firewall_ok && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-600/20">
@@ -334,7 +340,7 @@ function AppCard({ app, data }: { app: WebApp; data: WebAppsResponse }) {
         <div className="flex flex-wrap gap-x-6 gap-y-1">
           <span>Folder: <Link className="text-brand-600 underline" to={`/storage?dir=${encodeURIComponent(app.source_dir)}`}>/{app.source_dir}</Link></span>
           <span>{app.cpu > 0 ? `${app.cpu} vCPU` : 'CPU tanpa batas'} · {app.ram_mb > 0 ? `${Math.round(app.ram_mb)} MiB` : 'RAM tanpa batas'}</span>
-          {exp && <span className={cn(hampirHabis && 'font-semibold text-amber-700')}>Berlaku s/d {formatDayTime(app.expires_at)}</span>}
+          {exp && <span className={cn(hampirHabis && 'font-semibold text-amber-700')}>Berlaku s/d {formatDate(app.expires_at)}</span>}
           {!exp && approved && <span>Tanpa batas waktu</span>}
         </div>
         {app.admin_note && <p className="text-xs text-slate-500">Catatan admin: {app.admin_note}</p>}

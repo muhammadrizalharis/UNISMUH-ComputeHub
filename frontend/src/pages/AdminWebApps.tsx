@@ -7,7 +7,7 @@ import Spinner from '../components/Spinner'
 import { IconGlobe } from '../components/icons'
 import { ApiError, api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { cn, formatDayTime } from '../lib/format'
+import { cn, formatDate } from '../lib/format'
 import type { WebApp, WebRunState, WebStatus } from '../lib/types'
 
 const STATUS: Record<WebStatus, { teks: string; kelas: string }> = {
@@ -177,7 +177,7 @@ function AdminCard({
           {app.lan_url && <a className="text-brand-600 underline" href={app.lan_url} target="_blank" rel="noreferrer">{app.lan_url}</a>}
           {app.tunnel_enabled && <span>domain sendiri {app.tunnel_configured ? '(token ada)' : '(belum ada token)'}</span>}
           <span>{app.cpu > 0 ? `${app.cpu} vCPU` : 'CPU bebas'} · {app.ram_mb > 0 ? `${Math.round(app.ram_mb)} MiB` : 'RAM bebas'}</span>
-          {app.expires_at && <span>s/d {formatDayTime(app.expires_at)}</span>}
+          {app.expires_at && <span>s/d {formatDate(app.expires_at)}</span>}
           {app.stats && <span>pemakaian: CPU {app.stats.cpu} · {app.stats.mem}</span>}
         </div>
         {app.last_error && app.run_state === 'error' && (

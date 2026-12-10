@@ -37,6 +37,13 @@ export function formatDayTime(iso: string | null | undefined): string {
   return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
+/** Tanggal lengkap dengan tahun, mis. "10 Mar 2027". */
+export function formatDate(iso: string | null | undefined): string {
+  const d = parseDate(iso)
+  if (!d) return '-'
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
 export function timeAgo(iso: string | null | undefined): string {
   const d = parseDate(iso)
   if (!d) return '-'

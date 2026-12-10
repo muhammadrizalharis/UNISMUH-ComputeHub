@@ -138,6 +138,13 @@ class PureTests(unittest.TestCase):
             self.assertEqual(web_secrets.decrypt("bukan-token"), "")
             self.assertEqual(web_secrets.decrypt_env(web_secrets.encrypt_env({"A": "1"})), {"A": "1"})
             self.assertEqual(web_secrets.encrypt(""), "")
+            # Berkas kunci terhapus saat berjalan -> ditulis ulang dengan kunci yang SAMA.
+            os.unlink(f"{tmp}/k.key")
+            enc2 = web_secrets.encrypt("lagi")
+            self.assertTrue(os.path.exists(f"{tmp}/k.key"))
+            web_secrets.reset_cache()
+            self.assertEqual(web_secrets.decrypt(enc), "rahasia")
+            self.assertEqual(web_secrets.decrypt(enc2), "lagi")
 
 
 class FirewallScriptTests(unittest.TestCase):
