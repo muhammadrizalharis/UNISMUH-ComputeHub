@@ -35,6 +35,11 @@ class UserPolicy(Base):
     assistant_model: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # Izin job 2 GPU (eksklusif seluruh server) — HANYA super admin yang boleh mengubah.
     allow_multi_gpu: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Hosting Web ("Web Saya"): NULL = ikut bawaan peran/global di Pengaturan.
+    max_web_apps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    web_cpu: Mapped[float | None] = mapped_column(Float, nullable=True)
+    web_ram_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
+    web_valid_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
     )

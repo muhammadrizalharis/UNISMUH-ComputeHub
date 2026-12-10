@@ -96,6 +96,14 @@ class SettingsOut(BaseModel):
     admin_max_storage_mb: float
     class_gpu_bonus_max_seconds: int = 7200
     auto_pip_install: bool
+    student_max_web_apps: int = 1
+    dosen_max_web_apps: int = 3
+    admin_max_web_apps: int = 0
+    web_cpu: float = 1.0
+    web_ram_mb: float = 1024.0
+    web_valid_days: int = 90
+    web_max_total: int = 20
+    web_allow_lan_egress: bool = False
     assistant_model_student: str
     assistant_model_dosen: str
     assistant_model_admin: str
@@ -131,6 +139,14 @@ class SettingsUpdate(BaseModel):
     admin_max_storage_mb: float | None = Field(default=None, ge=0)
     class_gpu_bonus_max_seconds: int | None = Field(default=None, ge=0, le=86400)
     auto_pip_install: bool | None = None
+    student_max_web_apps: int | None = Field(default=None, ge=0, le=100)
+    dosen_max_web_apps: int | None = Field(default=None, ge=0, le=100)
+    admin_max_web_apps: int | None = Field(default=None, ge=0, le=100)
+    web_cpu: float | None = Field(default=None, ge=0, le=64)
+    web_ram_mb: float | None = Field(default=None, ge=0)
+    web_valid_days: int | None = Field(default=None, ge=0, le=3650)
+    web_max_total: int | None = Field(default=None, ge=0, le=500)
+    web_allow_lan_egress: bool | None = None
     assistant_model_student: str | None = Field(default=None, max_length=1024)
     assistant_model_dosen: str | None = Field(default=None, max_length=1024)
     assistant_model_admin: str | None = Field(default=None, max_length=1024)
@@ -162,6 +178,10 @@ class EffectivePolicyOut(BaseModel):
     max_storage_mb: float
     assistant_model: str
     allow_multi_gpu: bool
+    max_web_apps: int = 0
+    web_cpu: float = 1.0
+    web_ram_mb: float = 1024.0
+    web_valid_days: int = 90
 
 
 class UserPolicyOverrides(BaseModel):
@@ -174,6 +194,10 @@ class UserPolicyOverrides(BaseModel):
     max_storage_mb: float | None = None
     assistant_model: str | None = None
     allow_multi_gpu: bool | None = None
+    max_web_apps: int | None = None
+    web_cpu: float | None = None
+    web_ram_mb: float | None = None
+    web_valid_days: int | None = None
 
 
 class UserPolicyOut(BaseModel):
@@ -192,6 +216,10 @@ class UserPolicyUpdate(BaseModel):
     max_storage_mb: float | None = Field(default=None, ge=0)
     assistant_model: str | None = Field(default=None, max_length=1024)
     allow_multi_gpu: bool | None = None
+    max_web_apps: int | None = Field(default=None, ge=0, le=100)
+    web_cpu: float | None = Field(default=None, ge=0, le=64)
+    web_ram_mb: float | None = Field(default=None, ge=0)
+    web_valid_days: int | None = Field(default=None, ge=0, le=3650)
 
 
 class UserUsageOut(BaseModel):

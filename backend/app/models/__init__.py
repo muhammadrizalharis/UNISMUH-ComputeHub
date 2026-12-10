@@ -18,8 +18,10 @@ from app.models.usage_history import OsUserSample
 from app.models.user import User, UserRole
 from app.models.user_policy import UserPolicy
 from app.models.user_document import UserDocument
+from app.models.web_app import WebApp
 
 __all__ = [
+    "WebApp",
     "User",
     "AccessRequest",
     "UserRole",

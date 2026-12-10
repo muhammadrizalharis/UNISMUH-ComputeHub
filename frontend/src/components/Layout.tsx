@@ -21,6 +21,7 @@ import {
   IconHelp,
   IconFile,
   IconFolder,
+  IconGlobe,
   IconJobs,
   IconKey,
   IconLogout,
@@ -58,6 +59,7 @@ const MAIN: Leaf[] = [
   { to: '/jobs', label: 'Daftar Job', Icon: IconJobs },
   { to: '/storage', label: 'Penyimpanan', Icon: IconFolder },
   { to: '/kelas', label: 'Ruang Kelas', Icon: IconChalkboard },
+  { to: '/web', label: 'Web Saya', Icon: IconGlobe },
   { to: '/tanya-dokumen', label: 'Tanya Dokumen', Icon: IconFile },
   { to: '/bantuan', label: 'Bantuan', Icon: IconHelp },
   { to: '/saran', label: 'Saran', Icon: IconSend },
@@ -76,12 +78,13 @@ const ADMIN: Leaf[] = [
   { to: '/report', label: 'Laporan', Icon: IconServer },
   { to: '/alerts', label: 'Peringatan', Icon: IconBell },
   { to: '/users', label: 'Pengguna', Icon: IconUsers },
+  { to: '/admin/web', label: 'Hosting Web', Icon: IconGlobe },
   { to: '/backup', label: 'Cadangan', Icon: IconDatabase },
   { to: '/permintaan-akses', label: 'Permintaan Akses', Icon: IconKey },
   { to: '/linux-limits', label: 'Pengaturan Akun Linux', Icon: IconTerminal },
   { to: '/ollama-access', label: 'Akses API Key Ollama', Icon: IconSparkles },
   { to: '/admin-log', label: 'Log Aktivitas Admin', Icon: IconShield },
-  { to: '/admin', label: 'Pengaturan', Icon: IconSettings },
+  { to: '/admin', label: 'Pengaturan', Icon: IconSettings, end: true },
 ]
 
 function SideLink({

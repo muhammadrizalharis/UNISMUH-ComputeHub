@@ -873,6 +873,10 @@ function PolicyForm({
   )
   const [amodels, setAmodels] = useState<string[]>(parseModelList(ov.assistant_model))
   const [mgpu, setMgpu] = useState(ov.allow_multi_gpu === true)
+  const [webMax, setWebMax] = useState(ov.max_web_apps != null ? String(ov.max_web_apps) : '')
+  const [webCpu, setWebCpu] = useState(ov.web_cpu != null ? String(ov.web_cpu) : '')
+  const [webRam, setWebRam] = useState(ov.web_ram_mb != null ? String(ov.web_ram_mb) : '')
+  const [webDays, setWebDays] = useState(ov.web_valid_days != null ? String(ov.web_valid_days) : '')
   const [error, setError] = useState<string | null>(null)
 
   const mutation = useMutation({
@@ -891,6 +895,10 @@ function PolicyForm({
       // Kuota penyimpanan: admin & super admin sama-sama boleh mengatur.
       payload.max_storage_mb = num(storage)
       payload.assistant_model = amodels.length ? amodels.join(',') : null
+      payload.max_web_apps = num(webMax)
+      payload.web_cpu = num(webCpu)
+      payload.web_ram_mb = num(webRam)
+      payload.web_valid_days = num(webDays)
       // Izin 2 GPU: HANYA super admin (backend menolak dari admin biasa) —
       // field di-OMIT untuk admin biasa supaya simpan field lain tetap jalan.
       if (isSuper) payload.allow_multi_gpu = mgpu ? true : null
@@ -1001,6 +1009,41 @@ function PolicyForm({
             onChange={(e) => setStorage(e.target.value)}
             placeholder={`global: ${eff.max_storage_mb ? `${eff.max_storage_mb} MiB` : 'tanpa batas'}`}
           />
+        </div>
+        <div className="sm:col-span-2 rounded-xl border border-slate-200 p-3">
+          <p className="mb-2 text-xs font-semibold text-slate-600">
+            Web Saya (hosting web/API/bot){' '}
+            <span className="font-normal text-slate-400">— kosong = ikut Pengaturan; 0 = tanpa batas</span>
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label">Maks jumlah web</label>
+              <input type="number" min={0} step="1" className="input" value={webMax}
+                onChange={(e) => setWebMax(e.target.value)}
+                placeholder={`global: ${eff.max_web_apps || 'tanpa batas'}`} />
+            </div>
+            <div>
+              <label className="label">Masa berlaku (hari)</label>
+              <input type="number" min={0} step="1" className="input" value={webDays}
+                onChange={(e) => setWebDays(e.target.value)}
+                placeholder={`global: ${eff.web_valid_days || 'tanpa batas'}`} />
+            </div>
+            <div>
+              <label className="label">CPU per web (vCPU)</label>
+              <input type="number" min={0} step="0.5" className="input" value={webCpu}
+                onChange={(e) => setWebCpu(e.target.value)}
+                placeholder={`global: ${eff.web_cpu || 'tanpa batas'}`} />
+            </div>
+            <div>
+              <label className="label">RAM per web (MiB)</label>
+              <input type="number" min={0} step="256" className="input" value={webRam}
+                onChange={(e) => setWebRam(e.target.value)}
+                placeholder={`global: ${eff.web_ram_mb || 'tanpa batas'}`} />
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-400">
+            Berlaku untuk web yang disetujui berikutnya; web yang sudah berjalan diubah di Hosting Web.
+          </p>
         </div>
         <div className="sm:col-span-2">
           <label className="label">

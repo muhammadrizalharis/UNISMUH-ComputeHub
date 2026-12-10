@@ -600,13 +600,57 @@ with sync_playwright() as p:
           <b>Job Batch</b>, bukan notebook interaktif.
         </p>
         <p>
-          <b>Aplikasi yang harus aktif terus</b> (bot Telegram, API/web, AI agent 24 jam){' '}
-          <b>tidak didukung</b>: Job Batch, Notebook, dan Devbox semuanya punya batas waktu
-          dan ikut berhenti saat server dipelihara, tanpa menyala ulang sendiri. Jalankan
-          aplikasinya di perangkat sendiri atau layanan hosting, lalu pakai ComputeHub untuk
-          bagian beratnya (training, eksperimen). Model AI kampus bisa dipanggil dari luar
-          lewat kunci API Ollama (minta ke admin).
+          <b>Aplikasi yang harus aktif terus</b> (web, API, bot Telegram, AI agent 24 jam){' '}
+          jangan dijalankan di Job Batch, Notebook, atau Devbox karena ketiganya punya batas
+          waktu. Pakai menu <b>Web Saya</b> (lihat bagian di bawah).
         </p>
+      </Section>
+
+      <Section title="Web Saya — web, API, atau bot yang aktif terus">
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            Buka <b>Web Saya → Ajukan web baru</b>: pilih jenis (<b>Node.js</b>, <b>Python</b>,
+            atau <b>situs statis</b>), folder berkas di Penyimpanan (bawaan{' '}
+            <Code>Web/&lt;nama&gt;</Code>), perintah instal &amp; jalan, lalu setujui ketentuan
+            pemakaian. Semua pengguna boleh mengajukan; admin meninjau dulu.
+          </li>
+          <li>
+            Setelah disetujui, taruh berkas web di folder tersebut (unggah lewat Penyimpanan atau
+            kerjakan di Devbox), lalu tekan <b>Deploy</b>. Deploy menjalankan perintah instal
+            (mis. <Code>npm install</Code>) lalu menyalakan web. <b>Nyalakan</b> = tanpa instal
+            ulang.
+          </li>
+          <li>
+            Web harus mendengar di port yang Anda isi (juga tersedia sebagai variabel{' '}
+            <Code>PORT</Code>) dan di alamat <Code>0.0.0.0</Code>, bukan <Code>localhost</Code>.
+          </li>
+          <li>
+            <b>Cara membuka</b>: <b>jaringan kampus</b> (alamat <Code>http://alamat-server:port</Code>{' '}
+            tampil di kartu web; hanya bisa dibuka dari jaringan kampus) dan/atau{' '}
+            <b>domain sendiri</b> lewat Cloudflare Tunnel di akun Cloudflare Anda: buat tunnel,
+            tempel tokennya di ComputeHub, lalu tambahkan Public Hostname dengan Service{' '}
+            <Code>http://app:&lt;port&gt;</Code>.
+          </li>
+          <li>
+            Web <b>menyala lagi sendiri</b> bila crash atau setelah server dinyalakan ulang. Bila
+            berhenti berulang kali dalam 1 jam, web dibiarkan mati dan Anda diberi tahu; periksa{' '}
+            <b>Log</b>, perbaiki, lalu Deploy lagi.
+          </li>
+          <li>
+            Batas jumlah web, CPU, RAM, dan masa berlaku mengikuti kebijakan akun Anda; tanpa GPU.
+            Berkas web memakai kuota Penyimpanan. Notifikasi dikirim 7 hari sebelum masa berlaku
+            habis; tekan <b>Minta perpanjangan</b> bila masih perlu.
+          </li>
+          <li>
+            Rahasia (API key, token) simpan sebagai <b>variabel lingkungan</b> di Pengaturan web,
+            bukan di dalam berkas. Nilainya terenkripsi dan tidak ditampilkan lagi.
+          </li>
+          <li>
+            Web bisa mengakses internet, tetapi tidak bisa menghubungi jaringan kampus atau
+            layanan internal server kecuali diizinkan admin. Kirim email langsung (port 25)
+            diblokir; pakai layanan email lewat port 465/587.
+          </li>
+        </ol>
       </Section>
 
       <Section title="Devbox — ngoding di VS Code sendiri, tenaganya dari server">
@@ -871,6 +915,14 @@ with sync_playwright() as p:
               <b>Model Asisten AI</b> (Pengaturan, per peran, atau Limit khusus pengguna) — bisa
               mencentang beberapa model; model ★ utama dipakai Asisten web, semua model yang
               dicentang tampil di Copilot Chat devbox.
+            </li>
+            <li>
+              <b>Hosting Web</b> — tinjau permohonan <b>Web Saya</b> (setujui dengan masa berlaku,
+              tolak, tangguhkan, perpanjang, hentikan), ubah CPU/RAM per web, dan pantau pemakaian.
+              Batas bawaan di <b>Pengaturan → Hosting Web</b> (jumlah web per peran, CPU, RAM, masa
+              berlaku, batas total server, izin akses jaringan kampus) dan per pengguna di Kelola
+              Kebijakan. Pengecualian akses jaringan kampus per web hanya oleh administrator utama.
+              Web tidak dinyalakan bila penyaringan jaringan server belum aktif.
             </li>
             <li>
               <b>Devbox jalan terus</b> — beri izin 12/24/48/72 jam agar devbox seorang

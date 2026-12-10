@@ -32,6 +32,7 @@ from app.services.monitor import monitor
 from app.services.scheduler import scheduler
 from app.services.storage_guard import storage_guard
 from app.services.usage_history import usage_history
+from app.services.webapps import web_manager
 from app.services import vram_pocket
 from app.services import doc_library, help_rag
 from app.seed import backfill_usernames, ensure_first_admin
@@ -88,12 +89,14 @@ async def lifespan(_app: FastAPI):
     await vram_pocket.start()
     await help_rag.start()
     await doc_library.start()
+    await web_manager.start()
 
     try:
         yield
     finally:
         # --- Shutdown ---
         logger.info("Menghentikan layanan...")
+        await web_manager.stop()
         await doc_library.stop()
         await help_rag.stop()
         await vram_pocket.stop()

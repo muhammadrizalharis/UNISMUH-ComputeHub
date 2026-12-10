@@ -120,6 +120,7 @@ class Guide:
             "Memilih versi Python 3.10 – 3.13 per pekerjaan",
             "Asisten AI: baca error, dokumen (PDF/Word/Excel) & cari di web",
             "Penyimpanan pribadi, dataset, library, dan aturan main",
+            "Web Saya: web, API, atau bot yang aktif terus",
         ]
         p.set_text_color(203, 213, 225)
         p.set_font("Sans", "", 9.5)
@@ -511,8 +512,26 @@ class Guide:
                  "itu normal, tekan Enter saja. Token tersimpan privat di penyimpananmu; "
                  "push berikutnya tidak ditanya lagi. JANGAN menaruh token di dalam kode.", "warn")
 
+        # 10b ---------------------------------------------------------------
+        self.section("11", "Web Saya — web, API, atau bot yang aktif terus", GREEN)
+        self.bullets([
+            "Menu Web Saya → Ajukan web baru: pilih Node.js, Python, atau situs statis, folder berkas "
+            "di Penyimpanan (bawaan Web/<nama>), perintah instal & jalan, lalu setujui ketentuan. "
+            "Admin meninjau dulu.",
+            "Setelah disetujui, taruh berkas di folder itu lalu tekan Deploy (instal + nyalakan). "
+            "Web harus mendengar di port yang diisi (variabel PORT) dan host 0.0.0.0.",
+            "Dibuka lewat jaringan kampus (http://alamat-server:port) dan/atau domain sendiri lewat "
+            "Cloudflare Tunnel milikmu (Service: http://app:<port>).",
+            "Menyala lagi sendiri bila crash atau setelah server dinyalakan ulang. Lihat Log bila "
+            "bermasalah. Batas jumlah web, CPU, RAM, dan masa berlaku mengikuti kebijakan akunmu; tanpa GPU.",
+            "Rahasia (API key/token) simpan sebagai variabel lingkungan, bukan di dalam berkas.",
+        ], GREEN)
+        self.tip("Web tidak bisa menghubungi jaringan kampus atau layanan internal server kecuali "
+                 "diizinkan admin. Dilarang penambangan kripto, phishing, spam, proxy/VPN, dan torrent.",
+                 "warn")
+
         # 10 ----------------------------------------------------------------
-        self.section("11", "Aturan main (biar adil untuk semua)", ROSE)
+        self.section("12", "Aturan main (biar adil untuk semua)", ROSE)
         self.bullets([
             "GPU diberikan otomatis; kode tanpa CUDA tidak memakai VRAM maupun kuota GPU.",
             "Mahasiswa: 1 job berjalan pada satu waktu; sisanya otomatis antre (FIFO).",
@@ -520,14 +539,14 @@ class Guide:
             "Kuota habis → job/notebook/Devbox GPU baru ditolak sampai tengah malam (WITA); "
             "kuota pulih otomatis tanpa perlu lapor.",
             "File di Tempat Sampah Penyimpanan terhapus permanen otomatis setelah 7 hari.",
-            "Aplikasi yang harus aktif terus (bot Telegram, API/web, AI agent 24 jam) tidak didukung: "
-            "jalankan di perangkat sendiri/hosting, pakai ComputeHub untuk bagian beratnya.",
+            "Aplikasi yang harus aktif terus (web, API, bot, AI agent 24 jam) jalankan di Web Saya, "
+            "bukan di Job Batch, Notebook, atau Devbox.",
         ], ROSE)
         self.tip("Jangan menjalankan loop tak berujung untuk \"menahan\" GPU — kuotamu sendiri "
                  "yang habis, dan sistem otomatis menghentikannya.", "no")
 
         # 11 ----------------------------------------------------------------
-        self.section("12", "Masalah umum & solusinya", AMBER)
+        self.section("13", "Masalah umum & solusinya", AMBER)
         self.table(
             ["Gejala", "Solusi"],
             [
@@ -544,7 +563,7 @@ class Guide:
         )
 
         # 12 ----------------------------------------------------------------
-        self.section("13", "Butuh bantuan?", BRAND)
+        self.section("14", "Butuh bantuan?", BRAND)
         self.bullets([
             "Halaman Bantuan di aplikasi memuat panduan terbaru + FAQ + info presisi GPU.",
             "Bot di halaman Bantuan menjawab cara memakai ComputeHub berdasarkan panduan ini.",

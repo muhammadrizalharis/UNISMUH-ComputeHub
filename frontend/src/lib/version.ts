@@ -1,7 +1,7 @@
 // Riwayat versi platform. Satu versi = satu gelombang pengembangan nyata di repo
 // (bukan penomoran otomatis per commit), supaya isinya bisa dibaca orang awam.
 
-export const APP_VERSION = '2.0.5'
+export const APP_VERSION = '2.1.0'
 
 export type Release = {
   version: string
@@ -13,6 +13,21 @@ export type Release = {
 
 /** Terbaru di urutan pertama. */
 export const RELEASES: Release[] = [
+  {
+    version: '2.1.0',
+    date: '10 Desember 2026',
+    title: 'Web Saya: jalankan web, API, atau bot yang aktif terus',
+    summary:
+      'Semua pengguna kini bisa mengajukan web, API, atau bot yang tetap menyala di server kampus, dibuka lewat jaringan kampus atau domain sendiri.',
+    highlights: [
+      'Menu baru Web Saya: ajukan web (Node.js, Python, atau situs statis), lalu setelah disetujui admin tekan Deploy. Berkas web ada di Penyimpanan, jadi bisa dikerjakan di Devbox.',
+      'Dibuka lewat jaringan kampus (alamat server dan port tetap) dan/atau domain sendiri lewat Cloudflare Tunnel di akun Cloudflare pengguna.',
+      'Web menyala lagi sendiri bila crash atau setelah server dinyalakan ulang; log aplikasi, instalasi, dan tunnel bisa dilihat dari halamannya.',
+      'Batas jumlah web, CPU, RAM, dan masa berlaku diatur admin di Pengaturan dan per pengguna di Kelola Kebijakan. Tanpa GPU.',
+      'Keamanan: setiap web punya jaringan sendiri, rahasia terenkripsi, dan tidak bisa menghubungi jaringan kampus atau layanan internal server kecuali diizinkan admin.',
+      'Admin: menu Hosting Web untuk menyetujui, menangguhkan, memperpanjang, dan memantau web pengguna.',
+    ],
+  },
   {
     version: '2.0.5',
     date: '8 Desember 2026',

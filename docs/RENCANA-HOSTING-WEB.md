@@ -1,7 +1,6 @@
 # Rencana: Hosting Web Pengguna ("Web Saya")
 
-Status: **RANCANGAN — keputusan kebijakan sudah diambil (10 Des 2026, Bagian 10); siap dikerjakan
-mulai Fase 1.** Belum ada kode yang diubah.
+Status: **Fase 1 SELESAI — dirilis sebagai v2.1.0 (10 Des 2026).** Fase 2 dan 3 belum dikerjakan.
 Disusun atas permintaan admin (Muhammad Rizal Haris), 10 Desember 2026.
 
 ## 1. Latar belakang
@@ -158,9 +157,10 @@ Dengan mengajukan Web, pengguna menyetujui:
 
 ## 7. Sumber daya dan kapasitas
 
-Batas diatur dengan mekanisme yang sama seperti kuota GPU, RAM, dan penyimpanan:
-**bawaan per peran** di Admin → Pengaturan, dan **dapat diubah per pengguna** di
-Pengguna → Aksi → **Kelola Kebijakan** (kosong = ikut bawaan peran).
+Batas diatur dengan mekanisme yang sama seperti kuota lain: **bawaan** di Admin → Pengaturan →
+Hosting Web (jumlah web per peran; CPU, RAM, dan masa berlaku untuk semua peran), dan **dapat
+diubah per pengguna** di Pengguna → Aksi → **Kelola Kebijakan** (kosong = ikut bawaan; 0 = tanpa
+batas).
 
 | Batas | Bawaan awal per peran (dapat diubah) |
 |---|---|
@@ -171,8 +171,20 @@ Pengguna → Aksi → **Kelola Kebijakan** (kosong = ikut bawaan peran).
 | Penyimpanan | Masuk kuota Penyimpanan pengguna |
 | GPU | Tidak ada |
 
-Satu batas **global** di Pengaturan: jumlah web di seluruh server (awal 20), sebagai pengaman
-kapasitas server bersama.
+Pengaturan global lain: jumlah web disetujui di seluruh server (awal 20) dan saklar **"Web boleh
+menghubungi jaringan kampus & layanan internal server"** (awal: tidak). Pengecualian per web
+diberikan administrator utama di menu Hosting Web.
+
+## 7a. Implementasi Fase 1 (v2.1.0)
+
+- Backend: `models/web_app.py`, `services/webapps.py` (supervisor), `services/web_secrets.py`
+  (Fernet, kunci di berkas terpisah), `api/routers/web_apps.py`, kolom kebijakan baru.
+- Firewall: `scripts/ch-web-firewall` dipasang di host (`/usr/local/sbin/`), dipanggil backend lewat
+  container pembantu `nsenter` dengan daftar-putih argumen. Rantai `CH-WEB-FWD` (dari DOCKER-USER)
+  dan `CH-WEB-IN` (dari INPUT) untuk semua bridge `chweb+`; disinkronkan saat backend menyala,
+  saat pengaturan berubah, dan tiap 10 menit. Belum aktif = web tidak dinyalakan (fail-closed).
+- Konfigurasi server (`.env`, tidak di repo): `WEB_LAN_BIND_IP` = alamat jaringan kampus server.
+- Frontend: menu **Web Saya** (`/web`) dan **Hosting Web** (`/admin/web`).
 
 Perkiraan kasar pada batas penuh (20 web × 1 GB): ±20 GB RAM dan hingga 20 vCPU, sebagian kecil
 dari kapasitas server. Pemakaian nyata biasanya jauh lebih rendah karena web kecil banyak diam.

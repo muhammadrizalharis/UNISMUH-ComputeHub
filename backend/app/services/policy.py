@@ -46,6 +46,14 @@ FIELDS = (
     "admin_max_storage_mb",
     "class_gpu_bonus_max_seconds",
     "auto_pip_install",
+    "student_max_web_apps",
+    "dosen_max_web_apps",
+    "admin_max_web_apps",
+    "web_cpu",
+    "web_ram_mb",
+    "web_valid_days",
+    "web_max_total",
+    "web_allow_lan_egress",
     "assistant_model_student",
     "assistant_model_dosen",
     "assistant_model_admin",
@@ -83,6 +91,14 @@ class Policy:
     admin_max_storage_mb: float
     class_gpu_bonus_max_seconds: int
     auto_pip_install: bool
+    student_max_web_apps: int
+    dosen_max_web_apps: int
+    admin_max_web_apps: int
+    web_cpu: float
+    web_ram_mb: float
+    web_valid_days: int
+    web_max_total: int
+    web_allow_lan_egress: bool
     assistant_model_student: str
     assistant_model_dosen: str
     assistant_model_admin: str
@@ -134,6 +150,14 @@ def _defaults() -> dict:
         "admin_max_storage_mb": settings.ADMIN_MAX_STORAGE_MB,
         "class_gpu_bonus_max_seconds": 7200,
         "auto_pip_install": settings.AUTO_PIP_INSTALL,
+        "student_max_web_apps": 1,
+        "dosen_max_web_apps": 3,
+        "admin_max_web_apps": 0,
+        "web_cpu": 1.0,
+        "web_ram_mb": 1024.0,
+        "web_valid_days": 90,
+        "web_max_total": 20,
+        "web_allow_lan_egress": False,
         "assistant_model_student": settings.ASSISTANT_MODEL_STUDENT,
         "assistant_model_dosen": settings.ASSISTANT_MODEL_DOSEN,
         "assistant_model_admin": settings.ASSISTANT_MODEL_ADMIN,
@@ -220,6 +244,18 @@ def role_limits(role: UserRole, is_superadmin: bool = False) -> RoleLimits:
             p.admin_max_storage_mb,
         )
     return RoleLimits(0, 0, 0.0, 0.0, 0, 0.0)
+
+
+def web_max_apps(role: UserRole, is_superadmin: bool = False) -> int:
+    """Jumlah web bawaan per peran (0 = tanpa batas). Super admin selalu bebas."""
+    if is_superadmin:
+        return 0
+    p = get()
+    return {
+        UserRole.mahasiswa: p.student_max_web_apps,
+        UserRole.dosen: p.dosen_max_web_apps,
+        UserRole.admin: p.admin_max_web_apps,
+    }.get(role, p.student_max_web_apps)
 
 
 async def update(session: AsyncSession, changes: dict) -> Policy:

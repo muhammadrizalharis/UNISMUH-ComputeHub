@@ -226,12 +226,8 @@ _KNOWLEDGE = """
   bergeser). Sisa kuota tampil di Dashboard. Kuota pulih otomatis — tidak perlu lapor.
   Job, notebook, dan Devbox ikut menghitung, tetapi hanya saat VRAM benar-benar dipakai.
 - Batas waktu job = sisa kuota harian saat submit.
-- APLIKASI YANG HARUS AKTIF TERUS (bot Telegram, API/web, AI agent 24 jam) TIDAK
-  didukung: Job Batch, Notebook, dan Devbox punya batas waktu, Job Batch memesan GPU
-  selama berjalan, dan semuanya berhenti saat server dipelihara tanpa menyala ulang
-  sendiri. Sarankan menjalankan aplikasinya di perangkat sendiri / layanan hosting, dan
-  memakai ComputeHub untuk bagian berat (training, eksperimen). Model AI kampus bisa
-  dipakai dari luar lewat kunci API Ollama (minta ke admin).
+- APLIKASI YANG HARUS AKTIF TERUS (web, API, bot Telegram, AI agent 24 jam): JANGAN di
+  Job Batch/Notebook/Devbox (ada batas waktu). Pakai menu WEB SAYA (lihat bagian WEB SAYA).
 - Kuota habis -> job/notebook/Devbox GPU baru ditolak ("Kuota GPU harian habis") sampai
   tengah malam; berkas tetap aman.
 - Batas VRAM/RAM/CPU per-user sesuai kebijakan. Dosen: tanpa kuota harian.
@@ -328,6 +324,31 @@ _KNOWLEDGE = """
   jumlah online) dan halaman Pengguna; oleh PENGAJAR/ASISTEN di ubin Pantau Kelas.
   Hanya waktu terakhir membuka web, bukan halaman/aktivitas. Kolom "Job terakhir" di
   Statistik per Akun = kapan terakhir mengirim job (bukan status online).
+
+== WEB SAYA (hosting web/API/bot yang aktif terus) ==
+- Menu Web Saya -> Ajukan web baru. Semua pengguna boleh mengajukan; admin meninjau dulu.
+  Jenis: Node.js 22, Python 3.12, atau situs statis. Isi folder berkas di Penyimpanan
+  (bawaan Web/<nama>), perintah instal & perintah jalan, port, lalu setujui ketentuan.
+- Setelah disetujui: taruh berkas di folder itu (unggah di Penyimpanan atau kerjakan di
+  Devbox), tekan Deploy (jalankan perintah instal lalu nyalakan). Nyalakan = tanpa instal.
+  Bawaan Node: `npm install --omit=dev` lalu `npm start`; Python: buat .venv + pip install
+  -r requirements.txt lalu `.venv/bin/python app.py`.
+- Web WAJIB mendengar di port yang diisi (juga variabel PORT) dan host 0.0.0.0 (bukan
+  localhost), mis. Flask app.run(host="0.0.0.0", port=int(os.environ["PORT"])).
+- Cara membuka: (1) jaringan kampus -> alamat http://<alamat server>:<port> di kartu web,
+  hanya dari jaringan kampus; (2) domain sendiri -> Cloudflare Zero Trust -> Networks ->
+  Tunnels -> buat tunnel -> salin token -> tempel di Web Saya -> tambahkan Public Hostname
+  dengan Service http://app:<port>. Bisa keduanya.
+- Web menyala lagi sendiri bila crash atau setelah server dinyalakan ulang. Bila berhenti
+  >5x dalam 1 jam, dibiarkan mati + notifikasi: buka Log (Aplikasi/Instalasi/Tunnel),
+  perbaiki, Deploy lagi. Status: Menunggu persetujuan / Disetujui / Ditangguhkan / Masa
+  berlaku habis; kondisi: Mati / Menyiapkan / Berjalan / Bermasalah.
+- Batas jumlah web, CPU, RAM, masa berlaku = kebijakan akun (diatur admin); TANPA GPU.
+  Berkas web memakai kuota Penyimpanan. Notifikasi 7 hari sebelum habis -> Minta
+  perpanjangan. Rahasia (API key/token) simpan sebagai variabel lingkungan (terenkripsi).
+- Web bisa ke internet, TIDAK bisa ke jaringan kampus/layanan internal server kecuali
+  diizinkan admin; port 25 (kirim email langsung) diblokir, pakai SMTP 465/587.
+- Dilarang: penambangan kripto, phishing, spam, proxy/VPN/tor, torrent, menyerang jaringan.
 
 == NOTIFIKASI & BANTUAN ==
 - Job selesai/gagal: notifikasi lonceng di aplikasi + email otomatis.

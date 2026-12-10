@@ -448,6 +448,33 @@ class Settings(BaseSettings):
     # koneksi, menganggur, dan umur maks tidak menghentikan devbox. Kuota GPU tetap.
     DEVBOX_HOLD_MAX_HOURS: int = 168               # durasi izin terpanjang (7 hari)
     DEVBOX_HOLD_WARN_SECONDS: int = 1800           # notifikasi sebelum izin berakhir
+
+    # --- Hosting Web pengguna ("Web Saya", docs/RENCANA-HOSTING-WEB.md) ---
+    # Web/API/bot milik pengguna yang disetujui admin; container per web, menyala lagi
+    # sendiri (crash -> supervisor backend; reboot -> backend setelah NFS siap).
+    WEB_ENABLED: bool = True
+    # IP jaringan kampus server tempat port web dipublikasikan. KOSONG = akses jaringan
+    # kampus nonaktif (hanya domain sendiri). Diisi di .env (jangan di repo).
+    WEB_LAN_BIND_IP: str = ""
+    WEB_LAN_HOST: str = ""                         # host yang ditampilkan; kosong = bind IP
+    WEB_PORT_MIN: int = 21000
+    WEB_PORT_MAX: int = 21999
+    WEB_IMAGE_NODE: str = "node:22-bookworm-slim"
+    WEB_IMAGE_PYTHON: str = "python:3.12-slim-bookworm"
+    WEB_IMAGE_STATIC: str = "caddy:2-alpine"
+    WEB_IMAGE_TUNNEL: str = "cloudflare/cloudflared:latest"
+    WEB_INSTALL_TIMEOUT_SECONDS: int = 900
+    WEB_PULL_TIMEOUT_SECONDS: int = 900
+    WEB_SUPERVISE_INTERVAL_SECONDS: float = 30.0
+    WEB_RESTART_MAX_PER_HOUR: int = 5              # crash beruntun -> berhenti + kabari
+    WEB_EXPIRY_WARN_DAYS: int = 7
+    WEB_PIDS_LIMIT: int = 512
+    WEB_TMPFS_MB: int = 256
+    WEB_NETWORK_MTU: int = 1400                    # sama dgn devbox (PMTU jalur kampus)
+    # Skrip firewall di HOST (dipasang admin: sudo install -m 755 scripts/ch-web-firewall
+    # /usr/local/sbin/). Kosong = penyaringan nonaktif -> web TIDAK dinyalakan (fail-closed).
+    WEB_FIREWALL_SCRIPT: str = "/usr/local/sbin/ch-web-firewall"
+    WEB_SECRETS_KEY_FILE: str = "~/.computehub/web-secrets.key"
     DEVBOX_SAMPLE_INTERVAL_SECONDS: float = 60.0   # interval reaper cek aktivitas
     DEVBOX_BUSY_CPU_PERCENT: float = 2.0           # CPU >= nilai ini dianggap "sedang dipakai"
     # Saat klien VS Code TERSAMBUNG, "diam" pun tetap menyisakan aktivitas latar kecil

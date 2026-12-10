@@ -284,6 +284,14 @@ export interface SystemSettings {
   admin_max_storage_mb: number
   class_gpu_bonus_max_seconds: number
   auto_pip_install: boolean
+  student_max_web_apps: number
+  dosen_max_web_apps: number
+  admin_max_web_apps: number
+  web_cpu: number
+  web_ram_mb: number
+  web_valid_days: number
+  web_max_total: number
+  web_allow_lan_egress: boolean
   assistant_model_student: string
   assistant_model_dosen: string
   assistant_model_admin: string
@@ -311,6 +319,10 @@ export interface UserPolicyOverrides {
   max_storage_mb: number | null
   assistant_model: string | null
   allow_multi_gpu: boolean | null
+  max_web_apps: number | null
+  web_cpu: number | null
+  web_ram_mb: number | null
+  web_valid_days: number | null
 }
 
 export interface EffectivePolicy {
@@ -323,6 +335,10 @@ export interface EffectivePolicy {
   max_storage_mb: number
   assistant_model: string
   allow_multi_gpu: boolean
+  max_web_apps: number
+  web_cpu: number
+  web_ram_mb: number
+  web_valid_days: number
 }
 
 export interface UserPolicy {
@@ -1907,4 +1923,117 @@ export interface ClassCandidate {
   username: string | null
   email: string
   account_role: UserRole
+}
+
+
+// --- Hosting Web pengguna ("Web Saya") ---
+export type WebRuntime = 'node' | 'python' | 'static'
+export type WebStatus = 'pending' | 'approved' | 'rejected' | 'suspended' | 'expired'
+export type WebRunState = 'stopped' | 'deploying' | 'running' | 'error'
+
+export interface WebApp {
+  id: number
+  user_id: number
+  name: string
+  slug: string
+  description: string
+  runtime: WebRuntime
+  source_dir: string
+  install_cmd: string
+  start_cmd: string
+  app_port: number
+  lan_enabled: boolean
+  lan_port: number | null
+  lan_url: string
+  tunnel_enabled: boolean
+  tunnel_configured: boolean
+  /** Nilai "Service" di Public Hostname Cloudflare, mis. http://app:8080. */
+  tunnel_service: string
+  env_keys: string[]
+  cpu: number
+  ram_mb: number
+  allow_lan_egress: boolean
+  status: WebStatus
+  run_state: WebRunState
+  want_running: boolean
+  admin_note: string
+  last_error: string
+  approved_at: string | null
+  expires_at: string | null
+  extension_requested_at: string | null
+  last_deploy_at: string | null
+  created_at: string | null
+  stats: { cpu: string; mem: string } | null
+  owner?: { id: number; name: string; username: string | null; email: string; role: UserRole }
+}
+
+export interface WebRuntimeDefault {
+  label: string
+  install_cmd: string
+  start_cmd: string
+  app_port: number
+}
+
+export interface WebLimits {
+  enabled: boolean
+  max_web_apps: number
+  used: number
+  cpu: number
+  ram_mb: number
+  valid_days: number
+  lan_available: boolean
+  lan_host: string
+  port_range: [number, number]
+  firewall_ok: boolean
+}
+
+export interface WebAppsResponse {
+  apps: WebApp[]
+  limits: WebLimits
+  runtimes: Record<WebRuntime, WebRuntimeDefault>
+  terms: string[]
+  terms_version: string
+}
+
+export interface WebAppCreate {
+  name: string
+  description?: string
+  runtime: WebRuntime
+  source_dir?: string
+  install_cmd?: string
+  start_cmd?: string
+  app_port?: number
+  lan_enabled: boolean
+  tunnel_enabled: boolean
+  accept_terms: boolean
+}
+
+export interface WebAppUpdate {
+  description?: string
+  runtime?: WebRuntime
+  source_dir?: string
+  install_cmd?: string
+  start_cmd?: string
+  app_port?: number
+  lan_enabled?: boolean
+  tunnel_enabled?: boolean
+  tunnel_token?: string
+  env_set?: Record<string, string>
+  env_unset?: string[]
+}
+
+export interface WebAppLogs {
+  app: string
+  install: string
+  tunnel: string
+}
+
+export interface AdminWebAppsResponse {
+  apps: WebApp[]
+  approved_total: number
+  max_total: number
+  allow_lan_egress: boolean
+  lan_available: boolean
+  lan_host: string
+  firewall: { ok: boolean; message: string }
 }

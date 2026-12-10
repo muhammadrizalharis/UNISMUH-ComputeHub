@@ -39,6 +39,12 @@ import type {
   FullReport,
   DiskGrowth,
   VramPocketStatus,
+  AdminWebAppsResponse,
+  WebApp,
+  WebAppCreate,
+  WebAppLogs,
+  WebAppsResponse,
+  WebAppUpdate,
   DiskReport,
   UserReport,
   AccountReport,
@@ -1703,6 +1709,44 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     })
+  },
+  // --- Web Saya (hosting web pengguna) ---
+  listWebApps(): Promise<WebAppsResponse> {
+    return request<WebAppsResponse>('/web-apps')
+  },
+  createWebApp(payload: WebAppCreate): Promise<WebApp> {
+    return request<WebApp>('/web-apps', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateWebApp(id: number, payload: WebAppUpdate): Promise<WebApp> {
+    return request<WebApp>(`/web-apps/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+  },
+  webAppAction(id: number, action: 'deploy' | 'start' | 'stop' | 'extend-request'): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/web-apps/${id}/${action}`, { method: 'POST' })
+  },
+  deleteWebApp(id: number): Promise<void> {
+    return request<void>(`/web-apps/${id}`, { method: 'DELETE' })
+  },
+  webAppLogs(id: number, tail = 300): Promise<WebAppLogs> {
+    return request<WebAppLogs>(`/web-apps/${id}/logs?tail=${tail}`)
+  },
+  adminListWebApps(): Promise<AdminWebAppsResponse> {
+    return request<AdminWebAppsResponse>('/admin/web-apps')
+  },
+  adminWebAppAction(
+    id: number,
+    action: 'approve' | 'reject' | 'suspend' | 'resume' | 'extend' | 'stop',
+    body: Record<string, unknown> = {},
+  ): Promise<WebApp> {
+    return request<WebApp>(`/admin/web-apps/${id}/${action}`, { method: 'POST', body: JSON.stringify(body) })
+  },
+  adminUpdateWebApp(
+    id: number,
+    payload: { cpu?: number; ram_mb?: number; allow_lan_egress?: boolean; admin_note?: string },
+  ): Promise<WebApp> {
+    return request<WebApp>(`/admin/web-apps/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+  },
+  adminSyncWebFirewall(): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>('/admin/web-apps/firewall/sync', { method: 'POST' })
   },
   getAdminUsage(): Promise<UserUsage[]> {
     return request<UserUsage[]>('/admin/usage')

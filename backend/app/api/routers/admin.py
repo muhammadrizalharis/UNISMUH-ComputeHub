@@ -200,6 +200,10 @@ async def update_settings(
     logger.info(
         "Policy global diubah oleh %s: %s", current_user.email, sorted(changes.keys())
     )
+    if "web_allow_lan_egress" in changes:
+        from app.services.webapps import web_manager  # lazy: hindari siklus impor
+
+        await web_manager.sync_firewall()
     return pol.as_dict()
 
 

@@ -18,7 +18,7 @@ const panjangTeks = (s: string) => [...s].length
 
 type FieldType = 'number' | 'bool'
 type FieldUnit = 'time' | 'mem'
-type FieldGroup = 'umum' | 'mahasiswa' | 'dosen' | 'admin'
+type FieldGroup = 'umum' | 'mahasiswa' | 'dosen' | 'admin' | 'web'
 
 const FIELDS: {
   key: keyof SystemSettings
@@ -109,6 +109,12 @@ const FIELDS: {
     unit: 'mem',
     group: 'mahasiswa',
   },
+  {
+    key: 'student_max_web_apps',
+    label: 'Maks web di Web Saya (0 = tanpa batas)',
+    type: 'number',
+    group: 'mahasiswa',
+  },
   // Dosen
   {
     key: 'dosen_max_concurrent_jobs',
@@ -157,6 +163,12 @@ const FIELDS: {
     unit: 'mem',
     group: 'dosen',
   },
+  {
+    key: 'dosen_max_web_apps',
+    label: 'Maks web di Web Saya (0 = tanpa batas)',
+    type: 'number',
+    group: 'dosen',
+  },
   // Admin biasa (super admin selalu bebas)
   {
     key: 'admin_max_concurrent_jobs',
@@ -198,6 +210,44 @@ const FIELDS: {
     unit: 'mem',
     group: 'admin',
   },
+  {
+    key: 'admin_max_web_apps',
+    label: 'Maks web di Web Saya (0 = tanpa batas)',
+    type: 'number',
+    group: 'admin',
+  },
+  // Hosting Web ("Web Saya")
+  {
+    key: 'web_allow_lan_egress',
+    label: 'Web boleh menghubungi jaringan kampus & layanan internal server',
+    type: 'bool',
+    group: 'web',
+  },
+  {
+    key: 'web_max_total',
+    label: 'Maks web disetujui di seluruh server (0 = tanpa batas)',
+    type: 'number',
+    group: 'web',
+  },
+  {
+    key: 'web_valid_days',
+    label: 'Masa berlaku bawaan (hari, 0 = tanpa batas)',
+    type: 'number',
+    group: 'web',
+  },
+  {
+    key: 'web_cpu',
+    label: 'CPU per web (vCPU, 0 = tanpa batas)',
+    type: 'number',
+    group: 'web',
+  },
+  {
+    key: 'web_ram_mb',
+    label: 'RAM per web (0 = tanpa batas)',
+    type: 'number',
+    unit: 'mem',
+    group: 'web',
+  },
 ]
 
 const GROUPS: { id: FieldGroup; title: string; note?: string }[] = [
@@ -208,6 +258,15 @@ const GROUPS: { id: FieldGroup; title: string; note?: string }[] = [
     id: 'admin',
     title: 'Batas Admin (biasa)',
     note: 'Super admin selalu bebas dari semua batas & merupakan pengendalinya.',
+  },
+  {
+    id: 'web',
+    title: 'Hosting Web (Web Saya)',
+    note:
+      'Bawaan untuk semua peran; dapat diubah per pengguna di Pengguna → Kelola Kebijakan. ' +
+      'Lalu lintas ke internet selalu boleh dan kirim email langsung (port 25) selalu diblokir. ' +
+      'Bila kotak akses jaringan kampus tidak dicentang, web tidak bisa menghubungi jaringan kampus, ' +
+      'VM lain, maupun layanan di server ini; pengecualian per web diberikan di menu Hosting Web.',
   },
 ]
 
@@ -431,7 +490,7 @@ export default function Admin() {
           type="number"
           className="input"
           min={0}
-          step={f.key === 'runtime_safety_factor' ? 0.1 : 1}
+          step={f.key === 'runtime_safety_factor' ? 0.1 : f.key === 'web_cpu' ? 0.5 : 1}
           value={Number(form[f.key])}
           onChange={(e) => setField(f.key, Number(e.target.value))}
         />

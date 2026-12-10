@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# ch-web-firewall — penyaringan lalu lintas KELUAR web pengguna ComputeHub ("Web Saya").
+#
+# Dipasang admin di host:  sudo install -m 755 scripts/ch-web-firewall /usr/local/sbin/
+# Dipanggil backend (lewat container pembantu nsenter) dengan argumen tervalidasi:
+#   ch-web-firewall sync <izinkan_lan 0|1> <id-pengecualian: "-" atau "3,7,12">
+#   ch-web-firewall status
+#
+# Semua web memakai bridge bernama chweb<id>, jadi satu aturan berpola "chweb+" mencakup
+# web baru tanpa perubahan. Isi rantai diganti ATOMIK lewat iptables-restore.
+#   CH-WEB-FWD (dari DOCKER-USER): ke jaringan lain/internet
+#   CH-WEB-IN  (dari INPUT)      : ke layanan di server ini sendiri
+# Selalu: SMTP (25) diblokir. izinkan_lan=0: alamat privat/internal diblokir, kecuali
+# web yang dikecualikan admin. Balasan koneksi masuk (pengunjung dari jaringan kampus)
+# dan lalu lintas web <-> tunnel-nya (bridge yang sama) selalu dibiarkan.
+# CH_WEB_FW_DRYRUN=1 -> cetak perintah tanpa menjalankan (uji).
+set -euo pipefail
+
+PRIVAT="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16"
+IPT="iptables -w"
+IPT_RESTORE="iptables-restore -w --noflush"
+
+gagal() { echo "ch-web-firewall: $*" >&2; exit 2; }
+
+jalankan() {
+  if [ "${CH_WEB_FW_DRYRUN:-0}" = 1 ]; then echo "+ $*"; else "$@"; fi
+}
+
+aturan() {
+  local izin="$1" kecuali="$2" id
+  echo "*filter"
+  echo ":CH-WEB-FWD - [0:0]"
+  echo ":CH-WEB-IN - [0:0]"
+  echo "-F CH-WEB-FWD"
+  echo "-F CH-WEB-IN"
+  echo "-A CH-WEB-FWD -m physdev --physdev-is-bridged -j RETURN"
+  echo "-A CH-WEB-FWD -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN"
+  echo "-A CH-WEB-FWD -p tcp --dport 25 -j REJECT --reject-with tcp-reset"
+  echo "-A CH-WEB-IN -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN"
+  if [ "$kecuali" != "-" ]; then
+    for id in ${kecuali//,/ }; do
+      echo "-A CH-WEB-FWD -i chweb${id} -j RETURN"
+      echo "-A CH-WEB-IN -i chweb${id} -j RETURN"
+    done
+  fi
+  if [ "$izin" = 0 ]; then
+    for net in $PRIVAT; do
+      echo "-A CH-WEB-FWD -d ${net} -j REJECT --reject-with icmp-port-unreachable"
+    done
+    echo "-A CH-WEB-IN -j REJECT --reject-with icmp-port-unreachable"
+  fi
+  echo "-A CH-WEB-FWD -j RETURN"
+  echo "-A CH-WEB-IN -j RETURN"
+  echo "COMMIT"
+}
+
+pastikan_lompatan() {
+  local induk="$1" target="$2"
+  if [ "${CH_WEB_FW_DRYRUN:-0}" = 1 ]; then
+    echo "+ $IPT -C $induk -i chweb+ -j $target || $IPT -I $induk 1 -i chweb+ -j $target"
+    return
+  fi
+  $IPT -C "$induk" -i chweb+ -j "$target" 2>/dev/null \
+    || $IPT -I "$induk" 1 -i chweb+ -j "$target"
+}
+
+sync() {
+  local izin="${1:-}" kecuali="${2:-}"
+  [[ "$izin" =~ ^[01]$ ]] || gagal "izinkan_lan harus 0 atau 1"
+  [[ "$kecuali" == "-" || "$kecuali" =~ ^[0-9]{1,9}(,[0-9]{1,9}){0,499}$ ]] \
+    || gagal "daftar pengecualian tidak sah"
+  if [ "${CH_WEB_FW_DRYRUN:-0}" = 1 ]; then
+    aturan "$izin" "$kecuali"
+  else
+    $IPT -N DOCKER-USER 2>/dev/null || true
+    aturan "$izin" "$kecuali" | $IPT_RESTORE
+  fi
+  pastikan_lompatan DOCKER-USER CH-WEB-FWD
+  pastikan_lompatan INPUT CH-WEB-IN
+  echo "OK izinkan_lan=${izin} kecuali=${kecuali}"
+}
+
+case "${1:-}" in
+  sync) shift; [ $# -eq 2 ] || gagal "pakai: sync <0|1> <-|id,id>"; sync "$1" "$2" ;;
+  status)
+    jalankan $IPT -S CH-WEB-FWD
+    jalankan $IPT -S CH-WEB-IN
+    ;;
+  *) gagal "perintah tidak dikenal (sync|status)" ;;
+esac

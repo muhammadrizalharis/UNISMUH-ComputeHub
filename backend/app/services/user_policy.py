@@ -23,6 +23,10 @@ OVERRIDE_FIELDS = (
     "max_storage_mb",
     "assistant_model",
     "allow_multi_gpu",
+    "max_web_apps",
+    "web_cpu",
+    "web_ram_mb",
+    "web_valid_days",
 )
 
 
@@ -37,12 +41,17 @@ class EffectiveUserPolicy:
     max_storage_mb: float
     assistant_model: str
     allow_multi_gpu: bool
+    max_web_apps: int = 0
+    web_cpu: float = 1.0
+    web_ram_mb: float = 1024.0
+    web_valid_days: int = 90
 
 
 def _merge(
     glob: policy_svc.Policy,
     ov: UserPolicy | None,
     role: UserRole,
+    is_superadmin: bool = False,
 ) -> EffectiveUserPolicy:
     # Basis default = batas peran user (mahasiswa/dosen/admin). Override per-user
     # menimpa per-field. Batas waktu tetap dari policy global (bukan per-peran).
@@ -74,6 +83,10 @@ def _merge(
         assistant_model=pick("assistant_model", role_model),
         # Tak ada default peran: hanya grant per-user oleh super admin.
         allow_multi_gpu=bool(pick("allow_multi_gpu", False)),
+        max_web_apps=pick("max_web_apps", policy_svc.web_max_apps(role, is_superadmin)),
+        web_cpu=pick("web_cpu", glob.web_cpu),
+        web_ram_mb=pick("web_ram_mb", glob.web_ram_mb),
+        web_valid_days=pick("web_valid_days", glob.web_valid_days),
     )
 
 
@@ -116,8 +129,9 @@ async def effective(session: AsyncSession, user_id: int) -> EffectiveUserPolicy:
     user = await session.get(User, user_id)
     ov = await session.get(UserPolicy, user_id)
     role = user.role if user is not None else UserRole.mahasiswa
+    sa = bool(getattr(user, "is_superadmin", False)) if user is not None else False
     bonus = (await class_gpu_bonus_map(session, {user_id})).get(user_id, 0)
-    return _with_bonus(_merge(policy_svc.get(), ov, role), bonus)
+    return _with_bonus(_merge(policy_svc.get(), ov, role, sa), bonus)
 
 
 async def effective_map(
@@ -136,10 +150,14 @@ async def effective_map(
         await session.scalars(select(User).where(User.id.in_(user_ids)))
     ).all()
     role_by_id = {u.id: u.role for u in users}
+    sa_by_id = {u.id: bool(getattr(u, "is_superadmin", False)) for u in users}
     bonus = await class_gpu_bonus_map(session, user_ids)
     return {
         uid: _with_bonus(
-            _merge(glob, by_id.get(uid), role_by_id.get(uid, UserRole.mahasiswa)),
+            _merge(
+                glob, by_id.get(uid), role_by_id.get(uid, UserRole.mahasiswa),
+                sa_by_id.get(uid, False),
+            ),
             bonus.get(uid, 0),
         )
         for uid in user_ids

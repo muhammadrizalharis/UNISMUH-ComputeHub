@@ -37,6 +37,8 @@ const AccessRequests = lazy(() => import('./pages/AccessRequests'))
 const LinuxLimits = lazy(() => import('./pages/LinuxLimits'))
 const OllamaAccess = lazy(() => import('./pages/OllamaAccess'))
 const AdminAudit = lazy(() => import('./pages/AdminAudit'))
+const WebApps = lazy(() => import('./pages/WebApps'))
+const AdminWebApps = lazy(() => import('./pages/AdminWebApps'))
 
 function FullScreenLoader() {
   return (
@@ -81,6 +83,8 @@ export default function App() {
           <Route path="/saran" element={<Feedback />} />
           <Route path="/submit/:source" element={<Submit />} />
           <Route path="/devbox" element={<Devbox />} />
+          <Route path="/web" element={<WebApps />} />
+          <Route path="/admin/web" element={<AdminWebApps />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/users" element={<Users />} />
           <Route path="/report" element={<Report />} />

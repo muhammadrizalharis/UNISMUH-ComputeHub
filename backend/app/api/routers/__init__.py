@@ -24,6 +24,7 @@ from app.api.routers import (
     tensorboard,
     users,
     vram_borrow,
+    web_apps,
 )
 
 api_router = APIRouter()
@@ -50,3 +51,5 @@ api_router.include_router(alerts.router, prefix="/admin/alerts", tags=["alerts"]
 api_router.include_router(ollama_keys.router, prefix="/admin/ollama-keys", tags=["ollama-keys"])
 api_router.include_router(vram_borrow.router, prefix="/vram-pocket", tags=["vram-pocket"])
 api_router.include_router(tensorboard.router, prefix="/tensorboard", tags=["tensorboard"])
+api_router.include_router(web_apps.router, prefix="/web-apps", tags=["web-apps"])
+api_router.include_router(web_apps.admin_router, prefix="/admin/web-apps", tags=["web-apps"])

@@ -66,6 +66,18 @@ class SystemSetting(Base):
     # Lain-lain
     auto_pip_install: Mapped[bool] = mapped_column(Boolean, default=True)
 
+    # Hosting Web ("Web Saya"). Jumlah web per peran (0 = tanpa batas); CPU/RAM/masa
+    # berlaku bawaan semua peran (override per user di Kelola Kebijakan).
+    student_max_web_apps: Mapped[int] = mapped_column(Integer, default=1)
+    dosen_max_web_apps: Mapped[int] = mapped_column(Integer, default=3)
+    admin_max_web_apps: Mapped[int] = mapped_column(Integer, default=0)
+    web_cpu: Mapped[float] = mapped_column(Float, default=1.0)
+    web_ram_mb: Mapped[float] = mapped_column(Float, default=1024.0)
+    web_valid_days: Mapped[int] = mapped_column(Integer, default=90)
+    web_max_total: Mapped[int] = mapped_column(Integer, default=20)
+    # False = web tidak boleh menghubungi jaringan kampus/layanan internal server.
+    web_allow_lan_egress: Mapped[bool] = mapped_column(Boolean, default=False)
+
     # Model asisten AI per-peran (Ollama). Kosong -> fallback ASSISTANT_MODEL. Editable admin.
     assistant_model_student: Mapped[str] = mapped_column(String(1024), default="")
     assistant_model_dosen: Mapped[str] = mapped_column(String(1024), default="")
