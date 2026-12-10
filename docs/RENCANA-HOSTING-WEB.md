@@ -1,7 +1,7 @@
 # Rencana: Hosting Web Pengguna ("Web Saya")
 
-Status: **RANCANGAN — belum dikerjakan.** Menunggu keputusan kebijakan (Bagian 10) dari admin
-dan Kepala IT sebelum implementasi dimulai.
+Status: **RANCANGAN — keputusan kebijakan sudah diambil (10 Des 2026, Bagian 10); siap dikerjakan
+mulai Fase 1.** Belum ada kode yang diubah.
 Disusun atas permintaan admin (Muhammad Rizal Haris), 10 Desember 2026.
 
 ## 1. Latar belakang
@@ -27,10 +27,15 @@ kepada pengguna ComputeHub, dengan batas dan pengawasan.
 ## 2. Tujuan dan batasan
 
 **Tujuan**
-- Pengguna yang disetujui dapat menjalankan web/API/bot yang **tetap menyala** selama server
+- Semua pengguna ComputeHub dapat mengajukan web/API/bot yang **tetap menyala** selama server
   menyala, dan **menyala lagi sendiri** setelah server reboot atau aplikasinya crash.
-- **Domain tetap milik pengguna** (lewat akun Cloudflare pengguna sendiri). Kampus tidak perlu
-  membuka port atau menyediakan IP publik.
+- Dua cara akses, bisa dipakai bersamaan:
+  - **Domain milik pengguna** (lewat akun Cloudflare pengguna sendiri), terbuka ke internet.
+    Kampus tidak perlu membuka port atau menyediakan IP publik.
+  - **Jaringan kampus**: `http://<alamat server>:<port>`, hanya bisa dibuka dari jaringan
+    kampus/server. Untuk pengguna yang tidak punya domain.
+- Batas jumlah web, CPU, RAM, dan masa berlaku diatur seperti batas lain: bawaan per peran,
+  dan dapat diubah per pengguna di **Kelola Kebijakan**.
 - Tidak mengganggu fungsi utama ComputeHub (GPU untuk riset) maupun layanan lain di server.
 
 **Di luar cakupan (tidak didukung)**
@@ -44,13 +49,16 @@ kepada pengguna ComputeHub, dengan batas dan pengawasan.
    di Devbox (VS Code), sehingga alurnya: kembangkan di Devbox → jalankan sebagai Web.
 2. **Ajukan permohonan** di menu baru **Web Saya**: nama, tujuan, jenis (Node.js / Python /
    situs statis), perintah instal dan perintah jalan, port, perkiraan pengunjung.
-3. **Admin meninjau** dan menyetujui dengan masa berlaku (mis. 3 bulan) dan batas sumber daya,
-   atau menolak dengan alasan. Pengguna mendapat notifikasi.
-4. **Pengguna menghubungkan domain**:
-   - Di akun Cloudflare-nya: Zero Trust → Networks → Tunnels → buat tunnel → salin **token**.
-   - Tempel token di ComputeHub (disimpan terenkripsi, tidak pernah ditampilkan lagi).
-   - Di Cloudflare, tambahkan *Public Hostname* (mis. `toko.domainsaya.id`) dengan service
-     `http://app:<port>`. Halaman ComputeHub menampilkan nilai ini siap salin.
+3. **Admin meninjau** dan menyetujui atau menolak dengan alasan. Batas sumber daya dan masa
+   berlaku otomatis mengikuti kebijakan pengguna (bawaan peran atau Kelola Kebijakan); admin bisa
+   mengubahnya saat menyetujui. Pengguna mendapat notifikasi.
+4. **Pengguna memilih cara akses** (salah satu atau keduanya):
+   - **Jaringan kampus** (tanpa domain): ComputeHub memberi port tetap dari rentang khusus, dan
+     web dibuka di `http://<alamat server>:<port>` dari jaringan kampus. Tanpa langkah tambahan.
+   - **Domain sendiri**: di akun Cloudflare pengguna, Zero Trust → Networks → Tunnels → buat
+     tunnel → salin **token**, lalu tempel di ComputeHub (disimpan terenkripsi, tidak pernah
+     ditampilkan lagi). Di Cloudflare, tambahkan *Public Hostname* (mis. `toko.domainsaya.id`)
+     dengan service `http://app:<port>`. Halaman ComputeHub menampilkan nilai ini siap salin.
 5. **Deploy**: ComputeHub menjalankan langkah instal (mis. `npm ci`) lalu menyalakan web.
    Pengguna melihat status, log, dan pemakaian CPU/RAM; tombol **Deploy ulang**, **Hentikan**,
    **Nyalakan**.
@@ -60,19 +68,24 @@ kepada pengguna ComputeHub, dengan batas dan pengawasan.
 ## 4. Arsitektur
 
 ```
- Internet ──► Cloudflare (domain milik pengguna)
-                   │  (koneksi KELUAR dari server; tidak ada port masuk)
-                   ▼
-   ┌──────────── jaringan pribadi per web: ch-web-<id> ─────────────┐
-   │  ch-web-<id>-tunnel (cloudflared, token pengguna)              │
-   │          │  http://app:<port>                                  │
-   │          ▼                                                     │
+ Internet ──► Cloudflare (domain milik pengguna)          Jaringan kampus
+                   │  (koneksi KELUAR dari server)           │  http://<alamat server>:<port>
+                   ▼                                         │  (port dari rentang 21000–21999)
+   ┌──────────── jaringan pribadi per web: ch-web-<id> ──────┼──────┐
+   │  ch-web-<id>-tunnel (cloudflared, token pengguna)       │      │
+   │          │  http://app:<port>                           │      │
+   │          ▼                                              ▼      │
    │  ch-web-<id> (alias "app"): Node/Python/statis, tanpa GPU      │
    │          └─ /app  ⇐  Penyimpanan pengguna: Web/<nama-web>/     │
    └────────────────────────────────────────────────────────────────┘
         Keluar ke internet: boleh (npm, pip, API luar)
-        Ke jaringan kampus/LAN, layanan server lain: DIBLOKIR
+        Keluar ke jaringan kampus/LAN, layanan server lain: DIBLOKIR
 ```
+
+- **Akses jaringan kampus:** port web dipublikasikan hanya di antarmuka jaringan kampus server
+  (bukan semua antarmuka), dari rentang khusus **21000–21999** yang saat ini kosong. Port tetap
+  per web (tidak berubah saat deploy ulang atau reboot). Sidecar tunnel hanya dibuat bila
+  pengguna memakai domain sendiri.
 
 - **Satu jaringan Docker per web.** Web dan tunnel-nya saling terhubung, tetapi tidak bisa
   melihat web lain, Devbox, Job, maupun layanan internal server. Subnet kecil (/28) dipilih
@@ -103,6 +116,11 @@ Perilaku restart policy Docker saat boot diverifikasi ulang saat implementasi.
 
 - **Container keras:** `--cap-drop ALL`, `no-new-privileges`, proses non-root, batas PID, CPU,
   dan RAM (pola yang sama dengan Job/Devbox), `/tmp` sebagai tmpfs, log dibatasi ukurannya.
+- **Akses masuk:**
+  - Jaringan kampus: siapa pun di jaringan kampus bisa membuka web lewat `alamat server:port`.
+    Halaman/login di dalam web menjadi tanggung jawab pemiliknya; ComputeHub mengingatkan hal ini.
+  - Domain sendiri: terbuka ke internet lewat Cloudflare milik pengguna.
+  - Tidak ada port lain yang dibuka; port di luar rentang web tidak pernah dipublikasikan.
 - **Penyaringan lalu lintas keluar** (aturan firewall khusus jaringan `ch-web-*`):
   - Blokir alamat privat dan internal (10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16):
     web tidak bisa menjangkau LAN kampus, VM lain, maupun layanan internal server.
@@ -115,19 +133,46 @@ Perilaku restart policy Docker saat boot diverifikasi ulang saat implementasi.
 - **Deteksi penyalahgunaan:** CPU tinggi terus-menerus (mis. >90% selama >1 jam, indikasi
   penambangan) memicu peringatan admin dan opsi tangguhkan otomatis. Tombol **Tangguhkan**
   untuk admin di setiap web.
-- **Ketentuan pemakaian** yang harus disetujui pengguna saat mengajukan (konten terlarang,
-  phishing, penambangan, proxy/VPN, data pribadi tanpa izin).
+- **Ketentuan pemakaian** harus disetujui pengguna saat mengajukan (lihat Bagian 6a).
+
+## 6a. Ketentuan pemakaian (draf, disesuaikan dengan aturan server)
+
+Dengan mengajukan Web, pengguna menyetujui:
+
+1. **Untuk kegiatan akademik/riset dan proyek yang sah.** Admin dapat menolak, menangguhkan, atau
+   menghentikan web yang melanggar, tanpa pemberitahuan lebih dulu bila mendesak.
+2. **Dilarang:** penambangan kripto; phishing, penipuan, malware; konten melanggar hukum atau
+   hak cipta; spam/kirim email massal; proxy/VPN/tor; torrent; memindai atau menyerang jaringan
+   kampus maupun pihak lain; menjual akses server ke pihak lain.
+3. **Sumber daya mengikuti kebijakan akun** (jumlah web, CPU, RAM, masa berlaku) seperti batas
+   ComputeHub lainnya. Web **tidak memakai GPU**. Berkas web memakai kuota Penyimpanan.
+4. **Data pribadi pengunjung** menjadi tanggung jawab pemilik web; simpan seperlunya dan lindungi
+   dengan login bila perlu.
+5. **Tanpa jaminan ketersediaan.** Web berhenti saat server dipelihara, di-reboot, atau listrik
+   padam, lalu menyala lagi sendiri setelah server normal. Jadwal pemeliharaan diumumkan di
+   ComputeHub.
+6. **Rahasia** (token, API key) disimpan terenkripsi, tetapi pemilik tetap bertanggung jawab
+   merotasinya bila bocor.
+7. Domain milik pengguna sepenuhnya urusan pengguna (biaya, DNS, akun Cloudflare).
+8. Aktivitas web (penyalaan, deploy, pemakaian sumber daya) dicatat untuk keamanan dan audit.
 
 ## 7. Sumber daya dan kapasitas
 
-| Batas | Nilai bawaan (dapat diatur admin) |
+Batas diatur dengan mekanisme yang sama seperti kuota GPU, RAM, dan penyimpanan:
+**bawaan per peran** di Admin → Pengaturan, dan **dapat diubah per pengguna** di
+Pengguna → Aksi → **Kelola Kebijakan** (kosong = ikut bawaan peran).
+
+| Batas | Bawaan awal per peran (dapat diubah) |
 |---|---|
-| Jumlah web per pengguna | Mahasiswa 1, dosen 3, admin tanpa batas |
-| Jumlah web di seluruh server | 20 |
-| CPU per web | 1 vCPU (maks. 2) |
-| RAM per web | 1 GB (maks. 4 GB) |
+| Jumlah web | Mahasiswa 1, dosen 3, admin tanpa batas |
+| CPU per web | 1 vCPU |
+| RAM per web | 1 GB |
+| Masa berlaku | 3 bulan, dapat diperpanjang |
 | Penyimpanan | Masuk kuota Penyimpanan pengguna |
 | GPU | Tidak ada |
+
+Satu batas **global** di Pengaturan: jumlah web di seluruh server (awal 20), sebagai pengaman
+kapasitas server bersama.
 
 Perkiraan kasar pada batas penuh (20 web × 1 GB): ±20 GB RAM dan hingga 20 vCPU, sebagian kecil
 dari kapasitas server. Pemakaian nyata biasanya jauh lebih rendah karena web kecil banyak diam.
@@ -143,10 +188,12 @@ dari kapasitas server. Pemakaian nyata biasanya jauh lebih rendah karena web kec
 ## 9. Rincian teknis (untuk implementasi)
 
 **Model data** — tabel baru `web_apps`: id, user_id, nama, slug, runtime, path sumber, perintah
-instal, perintah jalan, port, env (terenkripsi), token tunnel (terenkripsi), status
+instal, perintah jalan, port aplikasi, akses jaringan kampus (ya/tidak) + port server tetap,
+akses domain (ya/tidak), env (terenkripsi), token tunnel (terenkripsi), status
 (`pending`/`approved`/`running`/`stopped`/`suspended`/`rejected`/`expired`), batas CPU/RAM,
-disetujui oleh/kapan, kedaluwarsa, terakhir deploy, galat terakhir. Ditambahkan otomatis lewat
-schema sync (aditif).
+disetujui oleh/kapan, kedaluwarsa, terakhir deploy, galat terakhir. Kebijakan per peran dan
+override per pengguna mendapat kolom baru: jumlah web maks., CPU per web, RAM per web, masa
+berlaku (hari). Semua ditambahkan otomatis lewat schema sync (aditif).
 
 **API** (prefix `/api/v1`)
 - Pengguna: `GET/POST /web-apps`, `PATCH /web-apps/{id}` (konfigurasi, env, token),
@@ -158,20 +205,20 @@ penyalaan saat startup (setelah NFS siap), loop pemantau (status container, CPU/
 peringatan), adopsi container saat backend restart.
 
 **Antarmuka** — menu **Web Saya** (pengguna) dan **Admin → Hosting Web** (tinjau, setujui,
-tangguhkan, pemakaian). Bantuan, bot Bantuan, panduan PDF, dan catatan rilis diperbarui.
+tangguhkan, pemakaian); kolom baru di **Kelola Kebijakan** dan Pengaturan peran. Bantuan, bot
+Bantuan, panduan PDF, dan catatan rilis diperbarui (termasuk mencabut kalimat "aplikasi 24 jam
+tidak didukung").
 
-## 10. Keputusan yang dibutuhkan (admin + Kepala IT)
+## 10. Keputusan (admin, 10 Desember 2026)
 
-1. **Izin dasar:** bolehkah server kampus menjalankan web milik pengguna yang terbuka ke internet
-   (lewat Cloudflare Tunnel milik pengguna)?
-2. **Siapa yang boleh mengajukan:** dosen dan admin saja, atau mahasiswa juga (mis. dengan
-   rekomendasi dosen pembimbing)?
-3. **Batas bawaan** di Bagian 7 dan **masa berlaku** bawaan (usul: 3 bulan, dapat diperpanjang).
-4. **Ketentuan pemakaian** dan konsekuensi pelanggaran.
-5. **Penyaringan keluar** di Bagian 6: cukup, atau perlu daftar blokir tambahan sesuai kebijakan
-   jaringan kampus?
-6. Perlukah opsi **subdomain kampus** untuk pengguna tanpa domain sendiri (butuh DNS wildcard dan
-   sertifikat dari tim IT)?
+| # | Pertanyaan | Keputusan |
+|---|---|---|
+| 1 | Bolehkah web pengguna terbuka ke internet? | **Boleh.** |
+| 2 | Siapa yang boleh mengajukan? | **Semua pengguna ComputeHub** (tetap lewat persetujuan admin). |
+| 3 | Batas dan masa berlaku | **Diatur lewat kebijakan:** bawaan per peran + Kelola Kebijakan per pengguna. |
+| 4 | Ketentuan pemakaian | **Disesuaikan dengan aturan server** → Bagian 6a. |
+| 5 | Akses | **Bisa dibuka dari jaringan kampus** di `alamat server:port` web. Lalu lintas *keluar* dari web ke jaringan kampus/layanan internal tetap diblokir (Bagian 6). |
+| 6 | Pengguna tanpa domain | **Pilihan pengguna:** pakai domain sendiri (internet), atau tanpa domain lewat jaringan kampus/server saja. Subdomain kampus tidak dibuat. |
 
 ## 11. Tahapan dan perkiraan usaha
 
@@ -179,9 +226,8 @@ Ukuran usaha: S = beberapa jam, M = 1–2 hari, L = beberapa hari.
 
 | Fase | Isi | Usaha |
 |---|---|---|
-| 0 | Keputusan Bagian 10, ketentuan pemakaian | — |
-| 1 | Permohonan + persetujuan admin, runtime Node/Python/statis, jaringan per web + tunnel pengguna, penyaringan keluar, batas sumber daya, log, penyalaan saat boot, menu Web Saya + Admin, dokumentasi, tes | L |
-| 2 | Ambil kode dari repo Git, grafik pemakaian, tangguhkan otomatis saat CPU tak wajar, opsi subdomain kampus (bila disetujui) | M |
+| 1 | Permohonan + persetujuan admin, runtime Node/Python/statis, akses jaringan kampus (port tetap) dan domain sendiri (tunnel pengguna), jaringan per web, penyaringan keluar, batas lewat kebijakan per peran/Kelola Kebijakan, log, penyalaan saat boot, menu Web Saya + Admin, ketentuan pemakaian, dokumentasi, tes | L |
+| 2 | Ambil kode dari repo Git, grafik pemakaian, tangguhkan otomatis saat CPU tak wajar | M |
 | 3 | Dockerfile kustom (build terbatas), database PostgreSQL terkelola + dump ke backup | L |
 
 ## 12. Risiko dan mitigasi
@@ -190,7 +236,8 @@ Ukuran usaha: S = beberapa jam, M = 1–2 hari, L = beberapa hari.
 |---|---|
 | Web dipakai untuk konten terlarang/phishing atas nama server kampus | Persetujuan admin, ketentuan pemakaian, tombol tangguhkan, jejak audit; domain milik pengguna sehingga tanggung jawab jelas |
 | Penambangan kripto / beban CPU berlebihan | Batas CPU per web, deteksi CPU tinggi, tangguhkan otomatis |
-| Web menyerang jaringan kampus atau layanan internal | Jaringan per web + blokir alamat privat/internal |
+| Web menyerang jaringan kampus atau layanan internal | Jaringan per web + blokir lalu lintas keluar ke alamat privat/internal |
+| Web jaringan kampus dibuka siapa saja di kampus | Diingatkan di halaman web; pemilik memasang login bila perlu; port hanya di antarmuka jaringan kampus |
 | Kebocoran token/API key | Enkripsi di database, tidak pernah ditampilkan ulang |
 | Web menghabiskan RAM server bersama | Batas RAM per web dan batas jumlah web |
 | Folder kosong saat boot (NFS belum siap) | Penyalaan saat boot oleh backend setelah NFS siap |
